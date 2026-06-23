@@ -1,5 +1,35 @@
 # Development Log
 
+## Commit: b182098
+- Message: fix: improve reminder editor time selection
+- 子项目/阶段: Reminder Editor 表单子项目 / 时间选择器体验优化
+- 主要内容: 修复定时 / 随机表单切换时字段串台；使用 key(selectedType) 隔离定时 / 随机表单子树；定时模式只显示固定时间，随机模式只显示开始时间、结束时间、随机次数、最小间隔；新建提醒默认时间匹配当前时间，不再固定 09:00，也不再默认当前时间 + 10 分钟；时间滑轮分钟步进改为 1 分钟；小时和分钟支持循环滑动；编辑已有提醒时保留原时间；标题、内容、重复规则不因切换类型而清空；增加表单和时间选择器单元测试。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/ui/screens/editor/EditorScreen.kt
+  - app/src/test/java/com/feng/randomreminder/ui/screens/editor/ReminderEditorFormTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 本阶段没有接入 AlarmManager、通知权限、通知发送、开机恢复和 NotificationLog。debug 包第一次打开时间滑轮可能存在轻微冷启动卡顿，release 包可能会更流畅，后续仍可继续优化。
+
+## Commit: 13355b4
+- Message: feat: add reminder daily plan generation
+- 子项目/阶段: Data 子项目 + Domain 规则子项目 / ReminderPlan 今日计划生成
+- 主要内容: 新增 ReminderPlan 表、DAO、Repository；Room version 从 1 升到 2，并添加 MIGRATION_1_2；新建提醒后生成今日计划；编辑提醒后取消未来 pending 计划并重新生成今日计划；删除 / 暂停提醒后取消未来 pending 计划；随机提醒生成 randomCount 条计划，但 UI 不展示具体随机时间；计划生成具有幂等性，重复生成不会翻倍；增加 ReminderPlan 和 Repository 单元测试。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/data/local/dao/ReminderDao.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/dao/ReminderPlanDao.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/database/AppDatabase.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/entity/ReminderPlanEntity.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderPlanRecord.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderPlanRepository.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderRepository.kt
+  - app/src/main/java/com/feng/randomreminder/ui/navigation/NavigationShell.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/ReminderPlanRepositoryTest.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/ReminderRepositoryTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 本阶段没有接入 AlarmManager、通知权限、通知发送、开机恢复、NotificationLog 或真实历史统计。
+
 ## Commit: c2591b6
 - Message: feat: add reminder pause and resume
 - 子项目/阶段: Data 子项目 + Reminder UI 子项目 / 暂停与启用提醒
