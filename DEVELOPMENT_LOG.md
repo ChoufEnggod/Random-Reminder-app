@@ -1,5 +1,58 @@
 # Development Log
 
+## Commit: bc5c6ce
+- Message: feat: add reminder notification actions
+- 子项目/阶段: Notification 子项目 + Notification UI / 通知动作、稍后提醒与通知展示修复
+- 主要内容: 通知增加“完成 / 跳过 / 稍后 10 分钟”动作；新增 ReminderActionReceiver、ReminderNotificationActionHandler、AndroidReminderSnoozeScheduler；稍后提醒使用 snooze alarm 再次投递；Receiver 区分普通 plan trigger 与 snooze trigger；通知触发与动作处理写入 NotificationLog；已处理计划不再进入今日未来计划；新增专用通知小图标 ic_stat_reminder，并统一使用 setSmallIcon；保持 HIGH importance、priority、category、visibility 等提醒展示设置。
+- 主要文件:
+  - app/src/main/AndroidManifest.xml
+  - app/src/main/java/com/feng/randomreminder/notification/AndroidReminderSnoozeScheduler.kt
+  - app/src/main/java/com/feng/randomreminder/notification/ReminderActionReceiver.kt
+  - app/src/main/java/com/feng/randomreminder/notification/ReminderAlarmReceiver.kt
+  - app/src/main/java/com/feng/randomreminder/notification/ReminderNotificationActionHandler.kt
+  - app/src/main/java/com/feng/randomreminder/notification/ReminderScheduleDiagnostics.kt
+  - app/src/main/res/drawable/ic_stat_reminder.xml
+  - app/src/test/java/com/feng/randomreminder/notification/ReminderNotificationActionHandlerTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 真机测试结果: 完成按钮可用；跳过按钮可用；稍后 10 分钟可再次提醒；普通提醒可用；历史页显示真实记录；今日页不显示已处理计划；通知小图标与横幅展示修复通过。
+- 当前 git status: clean
+- 备注: 通知展示修复与 action/snooze 共享 `ReminderAlarmReceiver.kt`，为避免脆弱拆分合并到本提交；本阶段没有做历史统计图、云同步，也没有改 App 名称 / 桌面图标 / 权限说明页，没有恢复 mock 假数据。
+
+## Commit: 9e69cab
+- Message: feat: add reminder alert modes
+- 子项目/阶段: Notification Sound / Vibration 子项目 / 提醒强度三档
+- 主要内容: 新增 AlertMode；ReminderRule、RandomReminderRule、ReminderEntity、Mapper、RepositoryRecord 适配 alertMode；EditorScreen 新增“提醒方式”选择，默认普通；支持普通、震动、响铃 + 震动三档；三种提醒强度使用不同 channelId；响铃 + 震动使用系统默认闹钟铃声，fallback 到系统默认通知音；不写死本地音乐路径。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/domain/model/AlertMode.kt
+  - app/src/main/java/com/feng/randomreminder/domain/model/ReminderRule.kt
+  - app/src/main/java/com/feng/randomreminder/domain/model/RandomReminderRule.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/entity/ReminderEntity.kt
+  - app/src/main/java/com/feng/randomreminder/data/mapper/ReminderMapper.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderRecord.kt
+  - app/src/main/java/com/feng/randomreminder/notification/ReminderNotificationChannels.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/editor/EditorScreen.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 真机测试结果: 普通提醒可用；震动提醒可用；响铃 + 震动可用。
+- 当前 git status: clean
+- 备注: Room version 已随 NotificationLog 提交从 2 升到 4，包含 MIGRATION_2_3 与 MIGRATION_3_4；MIGRATION_3_4 为 reminders 增加 `alertMode TEXT NOT NULL DEFAULT 'NORMAL'`；本阶段没有改 NotificationLog 表结构。
+
+## Commit: 0f018e1
+- Message: feat: add notification history logs
+- 子项目/阶段: Notification / History 子项目 / NotificationLog 数据层与历史页
+- 主要内容: 新增 NotificationLogEntity、NotificationLogDao、NotificationLogRepository；AppDatabase 引入 notification_logs 表并升级 Room version；新增 MIGRATION_2_3 创建 notification_logs 表和索引；HistoryScreen 读取真实 NotificationLog 数据，按“今天 / 昨天 / 更早”分组，显示提醒标题、内容、触发时间和操作状态；移除历史页 mock / 占位假数据；补充 Repository 测试。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/data/local/entity/NotificationLogEntity.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/dao/NotificationLogDao.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/NotificationLogRepository.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/database/AppDatabase.kt
+  - app/src/main/java/com/feng/randomreminder/ui/navigation/NavigationShell.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/history/HistoryScreen.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/NotificationLogRepositoryTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 真机测试结果: 历史页显示真实记录。
+- 当前 git status: clean
+- 备注: Room version 从 2 升到 4；MIGRATION_2_3 创建 notification_logs 表和 reminderId/planId、triggeredAtMillis 索引；MIGRATION_3_4 为后续 alertMode 提交增加 reminders.alertMode 字段。共享数据库文件不做脆弱拆分。
+
 ## Commit: 781df99
 - Message: feat: update app branding
 - 子项目/阶段: Branding / App 名称与图标
