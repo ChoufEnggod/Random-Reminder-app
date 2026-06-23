@@ -1,5 +1,24 @@
 # Development Log
 
+## Commit: a224a95
+- Message: fix: reconcile snoozed reminder alarms
+- 子项目/阶段: Notification / Snooze Reconcile 子项目
+- 根因: active snooze 已有 NotificationLog 与 ReminderPlan 数据库记录，但 AlarmManager 闹钟可能因系统清理或首次注册失败而丢失，此前缺少 App 启动或返回今日页后的补注册机制。
+- 主要内容: 新增 SnoozeAlarmReconciler；App 启动或回到今日页时扫描 active snooze，并在今日页显示“已稍后”状态；对未来 active snooze 使用 setAlarmClock 重新注册；继续使用稳定 requestCode 与 FLAG_UPDATE_CURRENT，避免重复闹钟堆叠；对逾期不超过 30 分钟的 snooze 安排 1 秒后补触发，超过 30 分钟的旧 snooze 跳过；完成或跳过后不再展示和补注册；不新建 ReminderPlan，不把 snoozed plan 改回 pending，不影响 randomCount。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/notification/AndroidReminderSnoozeScheduler.kt
+  - app/src/main/java/com/feng/randomreminder/notification/ReminderAlarmReceiver.kt
+  - app/src/main/java/com/feng/randomreminder/notification/ReminderScheduleDiagnostics.kt
+  - app/src/main/java/com/feng/randomreminder/notification/SnoozeAlarmReconciler.kt
+  - app/src/main/java/com/feng/randomreminder/ui/navigation/NavigationShell.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/home/HomeScreen.kt
+  - app/src/test/java/com/feng/randomreminder/notification/SnoozeAlarmReconcilerTest.kt
+  - app/src/test/java/com/feng/randomreminder/ui/navigation/TodayPlanSummaryBuilderTest.kt
+- 测试状态: `.\gradlew.bat testDebugUnitTest` BUILD SUCCESSFUL；`.\gradlew.bat :app:compileDebugKotlin` BUILD SUCCESSFUL；存在 Android Gradle Plugin 8.5.2 对 compileSdk 35 的兼容性警告。
+- 真机测试结果: 点击“稍后 10 分钟”后今日页显示 active snooze；到点可再次提醒且仍有完成 / 跳过 / 稍后 10 分钟；完成后今日页不再显示；历史页记录正常；关闭 App 后重新进入今日页可补注册并到点提醒。
+- 当前 git status: 功能提交后 clean；更新本文档后仅 DEVELOPMENT_LOG.md 变更待提交。
+- 备注: 没有修改 NotificationLog 表结构，没有新增 Room migration，没有修改 ReminderPlan 生成逻辑或 randomCount 去重逻辑；没有做历史统计图、云同步，也没有改 App 名称、桌面图标或权限说明页，没有恢复 mock 假数据。
+
 ## Commit: bc5c6ce
 - Message: feat: add reminder notification actions
 - 子项目/阶段: Notification 子项目 + Notification UI / 通知动作、稍后提醒与通知展示修复
