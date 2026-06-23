@@ -62,6 +62,7 @@ import com.feng.randomreminder.data.repository.ReminderPlanRecord
 import com.feng.randomreminder.data.repository.ReminderPlanRepository
 import com.feng.randomreminder.data.repository.ReminderRecord
 import com.feng.randomreminder.data.repository.ReminderRepository
+import com.feng.randomreminder.data.repository.NotificationLogRepository
 import com.feng.randomreminder.domain.model.ReminderRule
 import com.feng.randomreminder.domain.model.ReminderType
 import com.feng.randomreminder.domain.model.RepeatRule
@@ -151,7 +152,11 @@ fun NavigationShell(
             reminderPlanDao = database.reminderPlanDao()
         )
     }
+    val notificationLogRepository = remember(context) {
+        NotificationLogRepository(database.notificationLogDao())
+    }
     val reminders by reminderRepository.observeReminders().collectAsState(initial = emptyList())
+    val notificationLogs by notificationLogRepository.observeLogs().collectAsState(initial = emptyList())
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val today = remember { LocalDate.now() }
     val zoneId = remember { ZoneId.systemDefault() }
@@ -345,6 +350,7 @@ fun NavigationShell(
                     )
 
                     AppDestination.History -> HistoryScreen(
+                        logs = notificationLogs,
                         onOpenDetail = safeNavigateToHistoryDetail
                     )
 
