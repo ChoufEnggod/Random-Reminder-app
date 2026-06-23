@@ -20,12 +20,14 @@ import androidx.compose.ui.unit.dp
 import com.feng.randomreminder.data.repository.ReminderRecord
 import com.feng.randomreminder.domain.model.ReminderType
 import com.feng.randomreminder.domain.usecase.GetReminderDisplayTextUseCase
+import com.feng.randomreminder.ui.isOnceReminderExpired
 import com.feng.randomreminder.ui.components.AppButton
 import com.feng.randomreminder.ui.components.SegmentedProgressBar
 import com.feng.randomreminder.ui.components.StatusBadge
 import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
+import java.time.ZoneId
 
 @Composable
 fun HomeScreen(
@@ -127,11 +129,13 @@ fun HomeScreen(
 fun RemindersScreen(
     modifier: Modifier = Modifier,
     reminders: List<ReminderRecord> = emptyList(),
+    nowMillis: Long = System.currentTimeMillis(),
     onCreateReminder: () -> Unit = {},
     onOpenReminderDetail: (String) -> Unit = {}
 ) {
     val createReminderAction = rememberUpdatedState(onCreateReminder)
     val displayTextUseCase = remember { GetReminderDisplayTextUseCase() }
+    val zoneId = remember { ZoneId.systemDefault() }
 
     Column(
         modifier = modifier
@@ -171,9 +175,15 @@ fun RemindersScreen(
         }
 
         reminders.forEachIndexed { index, reminder ->
+            val isOnceExpired = reminder.isOnceReminderExpired(nowMillis, zoneId)
             ReminderTaskCard(
                 reminder = reminder,
-                displayText = displayTextUseCase(reminder.rule),
+                displayText = if (isOnceExpired) {
+                    displayTextUseCase(reminder.rule).replace("已启用", "已过期")
+                } else {
+                    displayTextUseCase(reminder.rule)
+                },
+                isOnceExpired = isOnceExpired,
                 onClick = { onOpenReminderDetail(reminder.id) }
             )
             if (index < reminders.lastIndex) {
@@ -275,6 +285,7 @@ private fun TodayPlanCard(
 private fun ReminderTaskCard(
     reminder: ReminderRecord,
     displayText: String,
+    isOnceExpired: Boolean,
     onClick: () -> Unit
 ) {
     val isEnabled = reminder.rule.isEnabled
@@ -305,7 +316,12 @@ private fun ReminderTaskCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha)
                 )
-                if (!isEnabled) {
+                if (isOnceExpired) {
+                    StatusBadge(
+                        text = "仅一次 · 已过期",
+                        tone = StatusBadgeTone.Neutral
+                    )
+                } else if (!isEnabled) {
                     StatusBadge(
                         text = "已暂停",
                         tone = StatusBadgeTone.Neutral

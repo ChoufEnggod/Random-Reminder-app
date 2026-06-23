@@ -22,7 +22,9 @@ class ReminderPlanRepository(
     private val scheduleGenerator: RandomScheduleGenerator = RandomScheduleGenerator(),
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val zoneId: ZoneId = ZoneId.systemDefault(),
-    private val randomProvider: (ReminderEntity, LocalDate) -> Random = { _, _ -> Random.Default }
+    private val randomProvider: (ReminderEntity, LocalDate) -> Random = { reminder, date ->
+        Random(stableRandomSeed(reminder.id, date.toString(), reminder.updatedAt))
+    }
 ) {
     var lastGenerationReport: ReminderPlanGenerationReport = ReminderPlanGenerationReport()
         private set
@@ -76,17 +78,24 @@ class ReminderPlanRepository(
 
             val now = clock()
             val triggerTimesResult = reminder.triggerTimesFor(date)
-            if (triggerTimesResult.triggerAtMillis.isEmpty()) {
+            val futureTriggerTimes = triggerTimesResult.triggerAtMillis
+                .filter { triggerAt -> date != now.toLocalDate() || triggerAt > now }
+            if (futureTriggerTimes.isEmpty()) {
                 skipped += ReminderPlanGenerationSkip(
                     reminderId = reminder.id,
-                    reason = triggerTimesResult.skipReason ?: ReminderPlanGenerationSkipReason.NoTriggerTimes
+                    reason = triggerTimesResult.skipReason
+                        ?: if (triggerTimesResult.triggerAtMillis.isNotEmpty()) {
+                            ReminderPlanGenerationSkipReason.PastOrNow
+                        } else {
+                            ReminderPlanGenerationSkipReason.NoTriggerTimes
+                        }
                 )
                 return@forEach
             }
 
-            val plans = triggerTimesResult.triggerAtMillis.map { triggerAt ->
+            val plans = futureTriggerTimes.map { triggerAt ->
                 ReminderPlanEntity(
-                    id = "${reminder.id}:${date}:$triggerAt:$now",
+                    id = "${reminder.id}:${date}:${reminder.updatedAt}:$triggerAt",
                     reminderId = reminder.id,
                     planDate = date.toString(),
                     triggerAtMillis = triggerAt,
@@ -200,6 +209,19 @@ class ReminderPlanRepository(
         val triggerAtMillis: List<Long> = emptyList(),
         val skipReason: ReminderPlanGenerationSkipReason? = null
     )
+
+}
+
+private fun stableRandomSeed(
+    reminderId: String,
+    planDate: String,
+    updatedAt: Long
+): Int {
+    var result = 17
+    result = 31 * result + reminderId.hashCode()
+    result = 31 * result + planDate.hashCode()
+    result = 31 * result + updatedAt.hashCode()
+    return result
 }
 
 data class ReminderPlanGenerationReport(
@@ -220,5 +242,6 @@ enum class ReminderPlanGenerationSkipReason {
     MissingRandomRuleField,
     RandomRuleInvalid,
     UnsupportedReminderType,
+    PastOrNow,
     NoTriggerTimes
 }

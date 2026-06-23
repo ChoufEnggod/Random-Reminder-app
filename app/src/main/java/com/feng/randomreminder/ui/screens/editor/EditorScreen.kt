@@ -19,9 +19,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +51,7 @@ import com.feng.randomreminder.ui.components.AppButtonVariant
 import com.feng.randomreminder.ui.components.AppCard
 import com.feng.randomreminder.ui.components.StatusBadge
 import com.feng.randomreminder.ui.components.StatusBadgeTone
+import com.feng.randomreminder.ui.isOnceReminderExpired
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
 import java.time.LocalDate
@@ -207,12 +205,10 @@ fun EditorScreen(
             }
         }
     }
-    val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var feedbackMessage by remember { mutableStateOf<String?>(null) }
     val showMessage: (String) -> Unit = { message ->
-        coroutineScope.launch {
-            snackbarHostState.showSnackbar(message)
-        }
+        feedbackMessage = message
     }
     val validateForm = {
         validateReminderForm(
@@ -226,7 +222,8 @@ fun EditorScreen(
             randomCount = randomCount,
             minInterval = minInterval,
             weeklyDayOfWeek = weeklyDayOfWeek,
-            isEnabled = reminderEnabled
+            isEnabled = reminderEnabled,
+            now = LocalTime.now()
         )
     }
 
@@ -267,14 +264,17 @@ fun EditorScreen(
         )
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-    ) { innerPadding ->
+    LaunchedEffect(feedbackMessage) {
+        if (feedbackMessage != null) {
+            kotlinx.coroutines.delay(3_000)
+            feedbackMessage = null
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+                .fillMaxSize(),
             contentPadding = PaddingValues(AppSpacing.current.extraLarge),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.current.large)
         ) {
@@ -387,6 +387,39 @@ fun EditorScreen(
                 }
             }
         }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = feedbackMessage != null,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(
+                    horizontal = AppSpacing.current.large,
+                    vertical = AppSpacing.current.large
+                ),
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut()
+        ) {
+            EditorFeedbackBanner(message = feedbackMessage.orEmpty())
+        }
+    }
+}
+
+@Composable
+private fun EditorFeedbackBanner(message: String) {
+    Surface(
+        shape = AppRadius.current.pillShape,
+        color = MaterialTheme.colorScheme.inverseSurface,
+        tonalElevation = AppSpacing.current.extraSmall,
+        shadowElevation = AppSpacing.current.small
+    ) {
+        Text(
+            text = message,
+            modifier = Modifier.padding(
+                horizontal = AppSpacing.current.large,
+                vertical = AppSpacing.current.medium
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.inverseOnSurface
+        )
     }
 }
 
@@ -838,12 +871,18 @@ internal fun ReminderScheduleType.visibleFields(): ReminderEditorVisibleFields =
     }
 
 internal fun defaultReminderEditorTimes(now: LocalTime): ReminderEditorDefaultTimes {
-    val currentMinuteOfDay = now.hour * 60 + now.minute
-    val randomStartMinuteOfDay = currentMinuteOfDay.coerceIn(0, MinutesPerDay - 2)
+    val roundedMinuteOfDay = (now.hour * 60 + now.minute + 1)
+        .coerceAtMost(MinutesPerDay - 1)
+    val randomEndMinuteOfDay = (roundedMinuteOfDay + 60).coerceAtMost(MinutesPerDay - 1)
+    val randomStartMinuteOfDay = if (roundedMinuteOfDay < randomEndMinuteOfDay) {
+        roundedMinuteOfDay
+    } else {
+        (randomEndMinuteOfDay - 1).coerceAtLeast(0)
+    }
     return ReminderEditorDefaultTimes(
-        fixedTime = formatMinuteOfDay(currentMinuteOfDay.coerceIn(0, MinutesPerDay - 1)),
+        fixedTime = formatMinuteOfDay(roundedMinuteOfDay),
         randomStartTime = formatMinuteOfDay(randomStartMinuteOfDay),
-        randomEndTime = formatMinuteOfDay((randomStartMinuteOfDay + 60).coerceAtMost(MinutesPerDay - 1))
+        randomEndTime = formatMinuteOfDay(randomEndMinuteOfDay)
     )
 }
 
@@ -883,7 +922,8 @@ internal fun validateReminderForm(
     randomCount: String,
     minInterval: String,
     weeklyDayOfWeek: Int = 1,
-    isEnabled: Boolean
+    isEnabled: Boolean,
+    now: LocalTime = LocalTime.now()
 ): ReminderFormValidationResult {
     if (title.isBlank()) {
         return ReminderFormValidationResult.Invalid("请输入提醒标题。")
@@ -896,7 +936,8 @@ internal fun validateReminderForm(
             repeatRule = repeatRule,
             fixedTime = fixedTime,
             weeklyDayOfWeek = weeklyDayOfWeek,
-            isEnabled = isEnabled
+            isEnabled = isEnabled,
+            now = now
         )
 
         ReminderScheduleType.Random -> buildRandomReminderRule(
@@ -935,17 +976,26 @@ internal fun buildScheduledReminderRule(
     repeatRule: String,
     fixedTime: String,
     weeklyDayOfWeek: Int = 1,
-    isEnabled: Boolean
+    isEnabled: Boolean,
+    now: LocalTime = LocalTime.now()
 ): ReminderRuleBuildResult {
     val triggerTime = fixedTime.toTimeOfDay()
         ?: return ReminderRuleBuildResult.Invalid("时间格式无效。")
+    val domainRepeatRule = repeatRule.toDomainRepeatRule(weeklyDayOfWeek)
+
+    if (
+        domainRepeatRule == RepeatRule.Once &&
+        triggerTime.toMinuteOfDay() <= now.toMinuteOfDay()
+    ) {
+        return ReminderRuleBuildResult.Invalid("该时间已经过去，请选择稍后的时间。")
+    }
 
     return ReminderRuleBuildResult.Valid(
         ScheduledReminderRule(
             id = mode.formRuleId(),
             title = title.trim(),
             triggerTime = triggerTime,
-            repeatRule = repeatRule.toDomainRepeatRule(weeklyDayOfWeek),
+            repeatRule = domainRepeatRule,
             isEnabled = isEnabled
         )
     )
@@ -1052,6 +1102,8 @@ private fun parseClockMinutes(value: String): Int? {
     }
     return hour * 60 + minute
 }
+
+private fun LocalTime.toMinuteOfDay(): Int = hour * 60 + minute
 
 internal fun parseClockSelection(value: String): ClockSelection {
     val parsedMinutes = parseClockMinutes(value) ?: 9 * 60
@@ -1171,6 +1223,17 @@ fun ReminderDetailScreen(
         return
     }
     val rule = reminder.rule
+    val isOnceExpired = reminder.isOnceReminderExpired(System.currentTimeMillis())
+    val detailStatusText = when {
+        isOnceExpired -> "已过期"
+        rule.isEnabled -> "已启用"
+        else -> "已暂停"
+    }
+    val timeRuleText = if (isOnceExpired) {
+        displayTextUseCase(rule).replace("已启用", "已过期")
+    } else {
+        displayTextUseCase(rule)
+    }
 
     if (showDeleteDialog) {
         AlertDialog(
@@ -1235,7 +1298,7 @@ fun ReminderDetailScreen(
                     }
                 )
                 DetailRow(label = "重复规则", value = rule.repeatRule.toDetailRepeatText())
-                DetailRow(label = "时间规则", value = displayTextUseCase(rule))
+                DetailRow(label = "时间规则", value = timeRuleText)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1247,8 +1310,12 @@ fun ReminderDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     StatusBadge(
-                        text = if (rule.isEnabled) "启用中" else "已停用",
-                        tone = if (rule.isEnabled) StatusBadgeTone.Success else StatusBadgeTone.Neutral
+                        text = detailStatusText,
+                        tone = if (rule.isEnabled && !isOnceExpired) {
+                            StatusBadgeTone.Success
+                        } else {
+                            StatusBadgeTone.Neutral
+                        }
                     )
                 }
                 AppButton(
@@ -1258,17 +1325,19 @@ fun ReminderDetailScreen(
                 ) {
                     Text(text = "编辑")
                 }
-                AppButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            onUpdateEnabled(reminder.id, !rule.isEnabled)
-                        }
-                    },
-                    shape = AppRadius.current.pillShape,
-                    variant = AppButtonVariant.Outline,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(text = if (rule.isEnabled) "暂停提醒" else "启用提醒")
+                if (!isOnceExpired) {
+                    AppButton(
+                        onClick = {
+                            coroutineScope.launch {
+                                onUpdateEnabled(reminder.id, !rule.isEnabled)
+                            }
+                        },
+                        shape = AppRadius.current.pillShape,
+                        variant = AppButtonVariant.Outline,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(text = if (rule.isEnabled) "暂停提醒" else "启用提醒")
+                    }
                 }
                 AppButton(
                     onClick = { showDeleteDialog = true },

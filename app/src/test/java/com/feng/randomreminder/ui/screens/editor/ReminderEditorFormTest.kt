@@ -14,28 +14,28 @@ import org.junit.Test
 
 class ReminderEditorFormTest {
     @Test
-    fun createTimedReminderDefaultTimeUsesCurrentTime() {
+    fun createTimedReminderDefaultTimeUsesNextMinute() {
         val defaults = defaultReminderEditorTimes(LocalTime.of(17, 3, 42))
 
-        assertEquals("17:03", defaults.fixedTime)
+        assertEquals("17:04", defaults.fixedTime)
         assertNotEquals("09:00", defaults.fixedTime)
         assertNotEquals("17:13", defaults.fixedTime)
     }
 
     @Test
-    fun createRandomReminderDefaultTimesUseNowAndOneHourLater() {
+    fun createRandomReminderDefaultTimesUseNextMinuteAndOneHourLater() {
         val defaults = defaultReminderEditorTimes(LocalTime.of(17, 3, 42))
 
-        assertEquals("17:03", defaults.randomStartTime)
-        assertEquals("18:03", defaults.randomEndTime)
+        assertEquals("17:04", defaults.randomStartTime)
+        assertEquals("18:04", defaults.randomEndTime)
     }
 
     @Test
     fun createDefaultTimesClampSafelyAtEndOfDay() {
         val defaults = defaultReminderEditorTimes(LocalTime.of(23, 55, 0))
 
-        assertEquals("23:55", defaults.fixedTime)
-        assertEquals("23:55", defaults.randomStartTime)
+        assertEquals("23:56", defaults.fixedTime)
+        assertEquals("23:56", defaults.randomStartTime)
         assertEquals("23:59", defaults.randomEndTime)
     }
 
@@ -46,6 +46,45 @@ class ReminderEditorFormTest {
         assertEquals("23:59", defaults.fixedTime)
         assertEquals("23:58", defaults.randomStartTime)
         assertEquals("23:59", defaults.randomEndTime)
+    }
+
+    @Test
+    fun onceTimedReminderRejectsPastOrCurrentMinute() {
+        val result = validateReminderForm(
+            mode = ReminderEditorMode.Create,
+            selectedType = ReminderScheduleType.Timed,
+            title = "喝水",
+            repeatRule = "仅一次",
+            fixedTime = "18:56",
+            startTime = "09:00",
+            endTime = "18:00",
+            randomCount = "3",
+            minInterval = "30",
+            isEnabled = true,
+            now = LocalTime.of(18, 56, 5)
+        )
+
+        assertTrue(result is ReminderFormValidationResult.Invalid)
+        assertEquals("该时间已经过去，请选择稍后的时间。", result.message)
+    }
+
+    @Test
+    fun repeatedTimedReminderAllowsPastTodayTimeForFutureOccurrences() {
+        val result = validateReminderForm(
+            mode = ReminderEditorMode.Create,
+            selectedType = ReminderScheduleType.Timed,
+            title = "喝水",
+            repeatRule = "每天",
+            fixedTime = "18:56",
+            startTime = "09:00",
+            endTime = "18:00",
+            randomCount = "3",
+            minInterval = "30",
+            isEnabled = true,
+            now = LocalTime.of(18, 57, 0)
+        )
+
+        assertTrue(result is ReminderFormValidationResult.Valid)
     }
 
     @Test
