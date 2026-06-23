@@ -1,11 +1,16 @@
 package com.feng.randomreminder.data.repository
 
 import com.feng.randomreminder.data.local.dao.ReminderDao
+import com.feng.randomreminder.data.local.dao.ReminderPlanDao
+import com.feng.randomreminder.data.local.dao.ReminderPlanStatus
 import com.feng.randomreminder.data.local.entity.ReminderEntity
+import com.feng.randomreminder.data.local.entity.ReminderPlanEntity
 import com.feng.randomreminder.domain.model.RandomReminderRule
 import com.feng.randomreminder.domain.model.RepeatRule
 import com.feng.randomreminder.domain.model.ScheduledReminderRule
 import com.feng.randomreminder.domain.model.TimeOfDay
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -16,11 +21,16 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReminderRepositoryTest {
+    private val today = LocalDate.of(1970, 1, 1)
+    private val zoneId = ZoneId.of("UTC")
+
     @Test
     fun createReminderStoresScheduledRule() = runTest {
         val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
         val repository = ReminderRepository(
             reminderDao = dao,
+            reminderPlanDao = planDao,
             clock = { 100L },
             idProvider = { "reminder-1" }
         )
@@ -46,11 +56,78 @@ class ReminderRepositoryTest {
     }
 
     @Test
+    fun createReminderGeneratesTodayScheduledPlan() = runTest {
+        val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
+        val repository = ReminderRepository(
+            reminderDao = dao,
+            reminderPlanDao = planDao,
+            clock = { 100L },
+            zoneId = zoneId,
+            todayProvider = { today },
+            idProvider = { "reminder-1" }
+        )
+
+        repository.createReminder(
+            content = "drink water",
+            rule = ScheduledReminderRule(
+                id = "draft",
+                title = "喝水",
+                triggerTime = TimeOfDay(hour = 9, minute = 30),
+                repeatRule = RepeatRule.Daily,
+                isEnabled = true
+            )
+        )
+
+        val plans = planDao.rawRows()
+        assertEquals(1, plans.size)
+        assertEquals("reminder-1", plans.single().reminderId)
+        assertEquals("1970-01-01", plans.single().planDate)
+        assertEquals(ReminderPlanStatus.PENDING, plans.single().status)
+        assertEquals((9 * 60 + 30) * 60_000L, plans.single().triggerAtMillis)
+    }
+
+    @Test
+    fun createReminderGeneratesTodayRandomPlans() = runTest {
+        val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
+        val repository = ReminderRepository(
+            reminderDao = dao,
+            reminderPlanDao = planDao,
+            clock = { 100L },
+            todayProvider = { today },
+            idProvider = { "reminder-1" }
+        )
+
+        repository.createReminder(
+            content = "stretch",
+            rule = RandomReminderRule(
+                id = "draft",
+                title = "伸展",
+                startTime = TimeOfDay(hour = 9, minute = 0),
+                endTime = TimeOfDay(hour = 12, minute = 0),
+                triggerCount = 3,
+                minIntervalMinutes = 20,
+                repeatRule = RepeatRule.Daily,
+                isEnabled = true
+            )
+        )
+
+        val plans = planDao.rawRows()
+        assertEquals(3, plans.size)
+        assertEquals(setOf("reminder-1"), plans.map { it.reminderId }.toSet())
+        assertEquals(setOf("1970-01-01"), plans.map { it.planDate }.toSet())
+        assertEquals(setOf(ReminderPlanStatus.PENDING), plans.map { it.status }.toSet())
+    }
+
+    @Test
     fun updateReminderKeepsCreatedAtAndUpdatesRandomRule() = runTest {
         var now = 100L
         val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
         val repository = ReminderRepository(
             reminderDao = dao,
+            reminderPlanDao = planDao,
             clock = { now },
             idProvider = { "reminder-1" }
         )
@@ -97,8 +174,10 @@ class ReminderRepositoryTest {
     fun updateReminderKeepsEnabledState() = runTest {
         var now = 100L
         val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
         val repository = ReminderRepository(
             reminderDao = dao,
+            reminderPlanDao = planDao,
             clock = { now },
             idProvider = { "reminder-1" }
         )
@@ -137,8 +216,10 @@ class ReminderRepositoryTest {
     fun updateEnabledKeepsReminderVisibleAndOnlyChangesEnabledState() = runTest {
         var now = 100L
         val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
         val repository = ReminderRepository(
             reminderDao = dao,
+            reminderPlanDao = planDao,
             clock = { now },
             idProvider = { "reminder-1" }
         )
@@ -183,7 +264,10 @@ class ReminderRepositoryTest {
                 deletedAt = 2L
             )
         )
-        val repository = ReminderRepository(reminderDao = dao)
+        val repository = ReminderRepository(
+            reminderDao = dao,
+            reminderPlanDao = RepoFakeReminderPlanDao()
+        )
 
         assertEquals(emptyList<ReminderRecord>(), repository.observeReminders().first())
         assertNull(repository.observeReminder("deleted").first())
@@ -193,8 +277,10 @@ class ReminderRepositoryTest {
     fun softDeleteReminderSetsDeletedAtAndHidesRow() = runTest {
         var now = 100L
         val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
         val repository = ReminderRepository(
             reminderDao = dao,
+            reminderPlanDao = planDao,
             clock = { now },
             idProvider = { "reminder-1" }
         )
@@ -215,6 +301,41 @@ class ReminderRepositoryTest {
         assertEquals(emptyList<ReminderRecord>(), repository.observeReminders().first())
         assertNull(repository.observeReminder("reminder-1").first())
         assertEquals(300L, dao.rawRows().single().deletedAt)
+    }
+
+    @Test
+    fun softDeleteReminderCancelsFuturePendingPlans() = runTest {
+        var now = 100L
+        val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
+        val repository = ReminderRepository(
+            reminderDao = dao,
+            reminderPlanDao = planDao,
+            clock = { now },
+            idProvider = { "reminder-1" }
+        )
+        repository.createReminder(
+            content = "active",
+            rule = ScheduledReminderRule(
+                id = "draft",
+                title = "active",
+                triggerTime = TimeOfDay(hour = 8, minute = 0),
+                repeatRule = RepeatRule.Once,
+                isEnabled = true
+            )
+        )
+        planDao.insertAll(
+            listOf(
+                reminderPlan(id = "past", triggerAtMillis = 250L),
+                reminderPlan(id = "future", triggerAtMillis = 350L)
+            )
+        )
+
+        now = 300L
+        repository.softDeleteReminder("reminder-1")
+
+        assertEquals(ReminderPlanStatus.PENDING, planDao.rawRows().first { it.id == "past" }.status)
+        assertEquals(ReminderPlanStatus.CANCELED, planDao.rawRows().first { it.id == "future" }.status)
     }
 }
 
@@ -245,6 +366,9 @@ private class FakeReminderDao : ReminderDao {
 
     override suspend fun getById(id: String): ReminderEntity? =
         rows.value.firstOrNull { it.id == id && it.deletedAt == null }
+
+    override suspend fun getActiveReminders(): List<ReminderEntity> =
+        rows.value.filter { it.enabled && it.deletedAt == null }
 
     override suspend fun softDeleteById(id: String, deletedAt: Long): Int {
         var changed = 0
@@ -280,3 +404,79 @@ private class FakeReminderDao : ReminderDao {
 
     fun rawRows(): List<ReminderEntity> = rows.value
 }
+
+private class RepoFakeReminderPlanDao : ReminderPlanDao {
+    private val rows = MutableStateFlow<List<ReminderPlanEntity>>(emptyList())
+
+    override suspend fun insertAll(plans: List<ReminderPlanEntity>): List<Long> {
+        val result = mutableListOf<Long>()
+        plans.forEach { plan ->
+            if (rows.value.any { it.id == plan.id }) {
+                result += -1L
+            } else {
+                rows.value = rows.value + plan
+                result += rows.value.size.toLong()
+            }
+        }
+        return result
+    }
+
+    override fun observePlansByDate(
+        planDate: String,
+        canceledStatus: String
+    ): Flow<List<ReminderPlanEntity>> =
+        rows.map { entities ->
+            entities
+                .filter { it.planDate == planDate && it.status != canceledStatus }
+                .sortedBy { it.triggerAtMillis }
+        }
+
+    override suspend fun getActivePlansForReminderDate(
+        reminderId: String,
+        planDate: String,
+        canceledStatus: String
+    ): List<ReminderPlanEntity> =
+        rows.value
+            .filter { it.reminderId == reminderId && it.planDate == planDate && it.status != canceledStatus }
+            .sortedBy { it.triggerAtMillis }
+
+    override suspend fun cancelFuturePendingPlansForReminder(
+        reminderId: String,
+        nowMillis: Long,
+        updatedAt: Long,
+        pendingStatus: String,
+        canceledStatus: String
+    ): Int {
+        var changed = 0
+        rows.value = rows.value.map { existing ->
+            if (
+                existing.reminderId == reminderId &&
+                existing.triggerAtMillis > nowMillis &&
+                existing.status == pendingStatus
+            ) {
+                changed += 1
+                existing.copy(status = canceledStatus, updatedAt = updatedAt)
+            } else {
+                existing
+            }
+        }
+        return changed
+    }
+
+    fun rawRows(): List<ReminderPlanEntity> = rows.value
+}
+
+private fun reminderPlan(
+    id: String,
+    triggerAtMillis: Long,
+    reminderId: String = "reminder-1"
+): ReminderPlanEntity =
+    ReminderPlanEntity(
+        id = id,
+        reminderId = reminderId,
+        planDate = "1970-01-01",
+        triggerAtMillis = triggerAtMillis,
+        status = ReminderPlanStatus.PENDING,
+        createdAt = 100L,
+        updatedAt = 100L
+    )

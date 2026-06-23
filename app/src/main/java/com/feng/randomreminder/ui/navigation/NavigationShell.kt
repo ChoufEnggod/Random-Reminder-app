@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.feng.randomreminder.data.local.database.AppDatabase
+import com.feng.randomreminder.data.repository.ReminderPlanRepository
 import com.feng.randomreminder.data.repository.ReminderRepository
 import com.feng.randomreminder.ui.animation.AppMotion
 import com.feng.randomreminder.ui.screens.appearance.AppearanceScreen
@@ -71,6 +72,7 @@ import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 enum class AppDestination(
     val label: String
@@ -108,9 +110,19 @@ fun NavigationShell(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val database = remember(context) {
+        AppDatabase.getInstance(context)
+    }
     val reminderRepository = remember(context) {
         ReminderRepository(
-            AppDatabase.getInstance(context).reminderDao()
+            reminderDao = database.reminderDao(),
+            reminderPlanDao = database.reminderPlanDao()
+        )
+    }
+    val reminderPlanRepository = remember(context) {
+        ReminderPlanRepository(
+            reminderDao = database.reminderDao(),
+            reminderPlanDao = database.reminderPlanDao()
         )
     }
     val reminders by reminderRepository.observeReminders().collectAsState(initial = emptyList())
@@ -205,6 +217,10 @@ fun NavigationShell(
                 displayedSecondary = null
             }
         }
+    }
+
+    LaunchedEffect(reminders) {
+        reminderPlanRepository.generatePlansForDate(LocalDate.now())
     }
 
     BackHandler(enabled = currentSecondary != null) {
