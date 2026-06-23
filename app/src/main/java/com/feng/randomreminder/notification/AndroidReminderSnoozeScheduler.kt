@@ -102,7 +102,7 @@ class AndroidReminderSnoozeScheduler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val alarmApi = alarmApiName()
+        val alarmApi = snoozeAlarmApiName(Build.VERSION.SDK_INT)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val showIntent = PendingIntent.getActivity(
@@ -191,10 +191,11 @@ class AndroidReminderSnoozeScheduler(
         return registered
     }
 
-    private fun alarmApiName(): String =
-        when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP -> "setAlarmClock"
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> "setExactAndAllowWhileIdle"
-            else -> "setExact"
-        }
 }
+
+internal fun snoozeAlarmApiName(sdkInt: Int): String =
+    when {
+        sdkInt >= Build.VERSION_CODES.LOLLIPOP -> "setAlarmClock"
+        sdkInt >= Build.VERSION_CODES.M -> "setExactAndAllowWhileIdle"
+        else -> "setExact"
+    }

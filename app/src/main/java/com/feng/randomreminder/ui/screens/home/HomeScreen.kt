@@ -110,14 +110,14 @@ fun HomeScreen(
         }
 
         todayPlans.forEachIndexed { index, plan ->
-            item(key = "today-${plan.reminderId}") {
+            item(key = "today-${plan.itemId}") {
                 TodayPlanCard(
                     plan = plan,
                     onClick = { onOpenReminderDetail(plan.reminderId) }
                 )
             }
             if (index < todayPlans.lastIndex) {
-                item(key = "today-divider-${plan.reminderId}") {
+                item(key = "today-divider-${plan.itemId}") {
                     TaskListDivider()
                 }
             }
@@ -194,6 +194,7 @@ fun RemindersScreen(
 }
 
 data class TodayPlanSummary(
+    val itemId: String,
     val reminderId: String,
     val title: String,
     val reminderType: ReminderType,
@@ -201,7 +202,9 @@ data class TodayPlanSummary(
     val scheduledTimeText: String?,
     val repeatText: String,
     val isEnabled: Boolean,
-    val isPending: Boolean
+    val isPending: Boolean,
+    val isSnoozed: Boolean,
+    val sortAtMillis: Long
 )
 
 @Composable
@@ -216,6 +219,7 @@ private fun TodayPlanCard(
     }
     val statusText = when {
         !plan.isEnabled -> "已暂停"
+        plan.isSnoozed -> "已稍后"
         plan.isPending -> "待处理"
         else -> "已计划"
     }
@@ -248,23 +252,34 @@ private fun TodayPlanCard(
                 )
                 StatusBadge(
                     text = statusText,
-                    tone = if (plan.isEnabled && plan.isPending) {
+                    tone = if (plan.isEnabled && (plan.isPending || plan.isSnoozed)) {
                         StatusBadgeTone.Info
                     } else {
                         StatusBadgeTone.Neutral
                     }
                 )
             }
-    Text(
-                text = when (plan.reminderType) {
-                    ReminderType.SCHEDULED -> "今天 ${plan.scheduledTimeText.orEmpty()} · ${plan.repeatText} · $typeText"
-                    ReminderType.RANDOM -> "今日 ${plan.plannedCount} 次提醒 · ${plan.repeatText} · $typeText"
+            Text(
+                text = when {
+                    plan.isSnoozed -> "稍后提醒 · ${plan.scheduledTimeText.orEmpty()}"
+                    plan.reminderType == ReminderType.SCHEDULED ->
+                        "今天 ${plan.scheduledTimeText.orEmpty()} · ${plan.repeatText} · $typeText"
+                    else ->
+                        "今日 ${plan.plannedCount} 次提醒 · ${plan.repeatText} · $typeText"
                 },
                 modifier = Modifier.padding(top = AppSpacing.current.small),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
             )
-            if (plan.reminderType == ReminderType.RANDOM) {
+            if (plan.isSnoozed) {
+                Text(
+                    text = "等待再次提醒",
+                    modifier = Modifier.padding(top = AppSpacing.current.extraSmall),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
+                )
+            }
+            if (plan.reminderType == ReminderType.RANDOM && !plan.isSnoozed) {
                 Text(
                     text = "已计划 ${plan.plannedCount} 次",
                     modifier = Modifier.padding(top = AppSpacing.current.extraSmall),

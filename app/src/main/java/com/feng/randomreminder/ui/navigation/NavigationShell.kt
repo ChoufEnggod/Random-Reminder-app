@@ -57,7 +57,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.feng.randomreminder.data.local.database.AppDatabase
+import com.feng.randomreminder.data.local.dao.NotificationLogAction
 import com.feng.randomreminder.data.local.dao.ReminderPlanStatus
+import com.feng.randomreminder.data.repository.NotificationLogRecord
 import com.feng.randomreminder.data.repository.ReminderPlanRecord
 import com.feng.randomreminder.data.repository.ReminderPlanRepository
 import com.feng.randomreminder.data.repository.ReminderRecord
@@ -68,6 +70,8 @@ import com.feng.randomreminder.domain.model.ReminderType
 import com.feng.randomreminder.domain.model.RepeatRule
 import com.feng.randomreminder.notification.ReminderPermissionState
 import com.feng.randomreminder.notification.ReminderScheduleResult
+import com.feng.randomreminder.notification.AndroidReminderSnoozeScheduler
+import com.feng.randomreminder.notification.SnoozeAlarmReconciler
 import com.feng.randomreminder.ui.animation.AppMotion
 import com.feng.randomreminder.ui.screens.appearance.AppearanceScreen
 import com.feng.randomreminder.ui.screens.appearance.CustomColorScreen
@@ -155,19 +159,29 @@ fun NavigationShell(
     val notificationLogRepository = remember(context) {
         NotificationLogRepository(database.notificationLogDao())
     }
+    val snoozeAlarmReconciler = remember(context) {
+        SnoozeAlarmReconciler(
+            getLogs = { notificationLogRepository.getLogs() },
+            getReminder = { reminderId -> database.reminderDao().getById(reminderId) },
+            getPlan = { planId -> database.reminderPlanDao().getById(planId) },
+            snoozeScheduler = AndroidReminderSnoozeScheduler(context.applicationContext)
+        )
+    }
     val reminders by reminderRepository.observeReminders().collectAsState(initial = emptyList())
     val notificationLogs by notificationLogRepository.observeLogs().collectAsState(initial = emptyList())
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val today = remember { LocalDate.now() }
     val zoneId = remember { ZoneId.systemDefault() }
     val todayPlans by reminderPlanRepository
-        .observeFuturePendingPlansForDate(today, nowMillis)
+        .observePlansForDate(today)
         .collectAsState(initial = emptyList())
-    val todayPlanSummaries = remember(reminders, todayPlans, nowMillis) {
+    val todayPlanSummaries = remember(reminders, todayPlans, notificationLogs, nowMillis) {
         buildTodayPlanSummaries(
             reminders = reminders,
             plans = todayPlans,
+            notificationLogs = notificationLogs,
             planDate = today.toString(),
+            nowMillis = nowMillis,
             zoneId = zoneId
         )
     }
@@ -275,6 +289,12 @@ fun NavigationShell(
 
     LaunchedEffect(reminders) {
         reminderPlanRepository.generatePlansForDate(LocalDate.now())
+    }
+
+    LaunchedEffect(selectedMainPage) {
+        if (pagerPages[selectedMainPage].destination == AppDestination.Home) {
+            snoozeAlarmReconciler.reconcile()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -483,19 +503,23 @@ fun NavigationShell(
     }
 }
 
-private fun buildTodayPlanSummaries(
+internal fun buildTodayPlanSummaries(
     reminders: List<ReminderRecord>,
     plans: List<ReminderPlanRecord>,
+    notificationLogs: List<NotificationLogRecord>,
     planDate: String,
+    nowMillis: Long,
     zoneId: ZoneId
 ): List<TodayPlanSummary> {
     val remindersById = reminders.associateBy { it.id }
+    val plansById = plans.associateBy { it.id }
     val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-    return plans
+    val pendingSummaries = plans
         .asSequence()
         .filter { it.planDate == planDate }
         .filter { it.status == ReminderPlanStatus.PENDING }
+        .filter { it.triggerAtMillis > nowMillis }
         .groupBy { it.reminderId }
         .mapNotNull { (reminderId, reminderPlans) ->
             val reminder = remindersById[reminderId] ?: return@mapNotNull null
@@ -503,6 +527,7 @@ private fun buildTodayPlanSummaries(
             val firstTriggerAtMillis = reminderPlans.minOfOrNull { it.triggerAtMillis }
                 ?: return@mapNotNull null
             TodayPlanSummary(
+                itemId = "pending-$reminderId",
                 reminderId = reminderId,
                 title = reminder.title,
                 reminderType = reminder.rule.type,
@@ -517,16 +542,61 @@ private fun buildTodayPlanSummaries(
                 },
                 repeatText = reminder.rule.repeatRule.toTodayPlanRepeatText(),
                 isEnabled = reminder.rule.isEnabled,
-                isPending = true
+                isPending = true,
+                isSnoozed = false,
+                sortAtMillis = firstTriggerAtMillis
             )
         }
-        .sortedWith(
-            compareBy<TodayPlanSummary> { summary ->
-                plans.filter { it.reminderId == summary.reminderId }
-                    .minOfOrNull { it.triggerAtMillis }
-                    ?: Long.MAX_VALUE
-            }.thenBy { it.title }
-        )
+        .toList()
+
+    val latestLogsByPlanId = notificationLogs
+        .asSequence()
+        .filter { it.planId != null }
+        .groupBy { it.planId!! }
+        .mapValues { (_, logs) ->
+            logs.maxWithOrNull(
+                compareBy<NotificationLogRecord> { it.actionAtMillis ?: it.triggeredAtMillis }
+                    .thenBy { it.createdAtMillis }
+            )
+        }
+
+    val snoozeSummaries = latestLogsByPlanId
+        .mapNotNull { (planId, latestLog) ->
+            val log = latestLog ?: return@mapNotNull null
+            val snoozeUntilMillis = log.snoozeUntilMillis ?: return@mapNotNull null
+            if (log.action != NotificationLogAction.SNOOZED || snoozeUntilMillis <= nowMillis) {
+                return@mapNotNull null
+            }
+            val plan = plansById[planId] ?: return@mapNotNull null
+            if (
+                plan.reminderId != log.reminderId ||
+                plan.status != ReminderPlanStatus.SNOOZED
+            ) {
+                return@mapNotNull null
+            }
+            val reminder = remindersById[log.reminderId] ?: return@mapNotNull null
+            if (!reminder.rule.isEnabled) return@mapNotNull null
+
+            TodayPlanSummary(
+                itemId = "snooze-$planId",
+                reminderId = reminder.id,
+                title = reminder.title,
+                reminderType = reminder.rule.type,
+                plannedCount = 1,
+                scheduledTimeText = Instant.ofEpochMilli(snoozeUntilMillis)
+                    .atZone(zoneId)
+                    .toLocalTime()
+                    .format(timeFormatter),
+                repeatText = reminder.rule.repeatRule.toTodayPlanRepeatText(),
+                isEnabled = true,
+                isPending = false,
+                isSnoozed = true,
+                sortAtMillis = snoozeUntilMillis
+            )
+        }
+
+    return (pendingSummaries + snoozeSummaries)
+        .sortedWith(compareBy<TodayPlanSummary> { it.sortAtMillis }.thenBy { it.title })
 }
 
 private fun RepeatRule.toTodayPlanRepeatText(): String =

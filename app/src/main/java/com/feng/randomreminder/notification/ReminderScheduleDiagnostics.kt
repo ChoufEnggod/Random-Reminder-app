@@ -175,15 +175,60 @@ object ReminderScheduleDiagnostics {
         reminderId: String?,
         planId: String?,
         requestCode: Int? = null,
+        isSnoozeAlarm: Boolean = true,
+        snoozeUntilMillis: Long? = null,
         skipReason: String? = null
     ) {
         try {
             Log.i(
                 LogTag,
                 "snoozeReceiverEvent=$event, " +
+                    "ExtraIsSnoozeAlarm=$isSnoozeAlarm, " +
                     "reminderId=${reminderId.orEmpty()}, " +
                     "planId=${planId.orEmpty()}, " +
                     "requestCode=${requestCode ?: "none"}, " +
+                    "snoozeUntilMillis=${snoozeUntilMillis ?: "none"}, " +
+                    "skipReason=${skipReason ?: "none"}"
+            )
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+    }
+
+    fun recordSnoozeReconcileStart(
+        activeSnoozeCount: Int,
+        nowMillis: Long
+    ) {
+        try {
+            Log.i(
+                LogTag,
+                "snoozeReconcileStart=true, " +
+                    "activeSnoozeCount=$activeSnoozeCount, " +
+                    "nowMillis=$nowMillis"
+            )
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+    }
+
+    fun recordSnoozeReconcileItem(
+        planId: String,
+        reminderId: String,
+        snoozeUntilMillis: Long?,
+        registered: Boolean,
+        overdueImmediateRetry: Boolean = false,
+        skipReason: String? = null
+    ) {
+        try {
+            Log.i(
+                LogTag,
+                "snoozeReconcileItem=true, " +
+                    "planId=$planId, " +
+                    "reminderId=$reminderId, " +
+                    "snoozeUntilMillis=${snoozeUntilMillis ?: "none"}, " +
+                    "snoozeReconcileRegistration=true, " +
+                    "overdueImmediateRetry=$overdueImmediateRetry, " +
+                    "registered=$registered, " +
                     "skipReason=${skipReason ?: "none"}"
             )
         } catch (_: RuntimeException) {

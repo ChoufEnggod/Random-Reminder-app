@@ -27,6 +27,10 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val planId = intent.getStringExtra(ReminderNotificationConfig.ExtraPlanId)
         val isTestAlarm = intent.getBooleanExtra(ReminderNotificationConfig.ExtraIsTestAlarm, false)
         val isSnoozeAlarm = intent.getBooleanExtra(ReminderNotificationConfig.ExtraIsSnoozeAlarm, false)
+        val snoozeUntilMillis = intent
+            .takeIf { it.hasExtra(ReminderNotificationConfig.ExtraSnoozeUntilMillis) }
+            ?.getLongExtra(ReminderNotificationConfig.ExtraSnoozeUntilMillis, -1L)
+            ?.takeIf { it >= 0L }
         val requestCode = planId?.let {
             if (isSnoozeAlarm) {
                 ReminderNotificationConfig.snoozeRequestCode(it)
@@ -40,7 +44,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 event = "received",
                 reminderId = reminderId,
                 planId = planId,
-                requestCode = requestCode
+                requestCode = requestCode,
+                snoozeUntilMillis = snoozeUntilMillis
             )
         }
         ReminderScheduleDiagnostics.recordReceiverEvent(
