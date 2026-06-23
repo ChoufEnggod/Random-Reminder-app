@@ -1,5 +1,32 @@
 # Development Log
 
+## Commit: 2ff23e8
+- Message: feat: support weekly weekday selection
+- 子项目/阶段: Reminder Editor 表单子项目 + Domain 展示子项目 / 每周重复规则
+- 主要内容: 每周规则不再固定周一；新建每周提醒默认当前星期；用户可以选择周一到周日；编辑时能还原原来的星期；列表、详情和今日页可显示“每周几”；补充每周规则表单单元测试。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/domain/usecase/GetReminderDisplayTextUseCase.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/editor/EditorScreen.kt
+  - app/src/test/java/com/feng/randomreminder/ui/screens/editor/ReminderEditorFormTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 本阶段没有接入 AlarmManager、通知权限、通知发送、开机恢复、NotificationLog 或真实历史统计。
+
+## Commit: c2b45e4
+- Message: feat: add reminder daily plan generation
+- 子项目/阶段: Data 子项目 + 今日页 UI 子项目 / ReminderPlan 今日页计划接入
+- 主要内容: ReminderPlan DAO / Repository 增加未来 pending 计划查询；今日页读取真实 ReminderPlan 并显示今日计划；定时提醒显示今日时间，随机提醒只显示计划次数，不展示具体随机时间；补充今日计划与每周生成逻辑相关测试。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/data/local/dao/ReminderPlanDao.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderPlanRepository.kt
+  - app/src/main/java/com/feng/randomreminder/ui/navigation/NavigationShell.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/home/HomeScreen.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/ReminderPlanRepositoryTest.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/ReminderRepositoryTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 本阶段没有接入 AlarmManager、通知权限、通知发送、开机恢复、NotificationLog 或真实历史统计。
+
 ## Commit: b182098
 - Message: fix: improve reminder editor time selection
 - 子项目/阶段: Reminder Editor 表单子项目 / 时间选择器体验优化
