@@ -47,6 +47,21 @@ class RandomScheduleGeneratorTest {
     }
 
     @Test
+    fun validate_returnsErrorWhenEndTimeEqualsStartTime() {
+        val result = validator.validate(
+            startTime = TimeOfDay(9, 0),
+            endTime = TimeOfDay(9, 0),
+            triggerCount = 1,
+            minIntervalMinutes = 10
+        )
+
+        assertEquals(
+            RandomReminderValidationError.InvalidTimeRange,
+            (result as RandomReminderValidationResult.Invalid).error
+        )
+    }
+
+    @Test
     fun validate_returnsErrorWhenTriggerCountIsLessThanOne() {
         val result = validator.validate(
             startTime = TimeOfDay(9, 0),
@@ -70,11 +85,37 @@ class RandomScheduleGeneratorTest {
             minIntervalMinutes = 15
         )
 
-        assertEquals(
-            RandomReminderValidationError.RangeTooShort,
-            (result as RandomReminderValidationResult.Invalid).error
+        val error = (result as RandomReminderValidationResult.Invalid).error
+        assertTrue(error is RandomReminderValidationError.RangeTooShort)
+        assertEquals(2, (error as RandomReminderValidationError.RangeTooShort).maxTriggerCount)
+        assertTrue(error.message.contains("当前时间范围太短，无法生成这么多随机提醒。"))
+        assertTrue(error.message.contains("最多可生成 2 次"))
+    }
+
+    @Test
+    fun validate_returnsValidWhenOneHourCanFitTwoTimesWithThirtyMinuteInterval() {
+        val result = validator.validate(
+            startTime = TimeOfDay(9, 0),
+            endTime = TimeOfDay(10, 0),
+            triggerCount = 2,
+            minIntervalMinutes = 30
         )
-        assertEquals("当前时间范围太短，无法生成这么多随机提醒。", result.error.message)
+
+        assertEquals(RandomReminderValidationResult.Valid, result)
+    }
+
+    @Test
+    fun validate_returnsRangeTooShortWhenOneHourCannotFitThreeTimesWithThirtyMinuteInterval() {
+        val result = validator.validate(
+            startTime = TimeOfDay(9, 0),
+            endTime = TimeOfDay(10, 0),
+            triggerCount = 3,
+            minIntervalMinutes = 30
+        )
+
+        val error = (result as RandomReminderValidationResult.Invalid).error
+        assertTrue(error is RandomReminderValidationError.RangeTooShort)
+        assertEquals(2, (error as RandomReminderValidationError.RangeTooShort).maxTriggerCount)
     }
 
     @Test
@@ -82,7 +123,14 @@ class RandomScheduleGeneratorTest {
         val triggerTimes = generateValidTimes()
 
         assertTrue(triggerTimes.all { it.time >= TimeOfDay(9, 0) })
-        assertTrue(triggerTimes.all { it.time <= TimeOfDay(12, 0) })
+        assertTrue(triggerTimes.all { it.time < TimeOfDay(12, 0) })
+    }
+
+    @Test
+    fun generate_neverReturnsEndTime() {
+        val triggerTimes = generateValidTimes()
+
+        assertTrue(triggerTimes.none { it.time == TimeOfDay(12, 0) })
     }
 
     @Test

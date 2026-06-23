@@ -30,7 +30,7 @@ class RandomScheduleGenerator(
         val startMinute = startTime.toMinuteOfDay()
         val endMinute = endTime.toMinuteOfDay()
         val effectiveInterval = minIntervalMinutes.coerceAtLeast(1)
-        val slackMinutes = endMinute - startMinute - effectiveInterval * (triggerCount - 1)
+        val slackMinutes = endMinute - startMinute - 1 - effectiveInterval * (triggerCount - 1)
 
         val compressedOffsets = List(triggerCount) {
             random.nextInt(from = 0, until = slackMinutes + 1)
