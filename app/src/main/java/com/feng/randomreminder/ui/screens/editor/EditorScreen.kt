@@ -56,6 +56,7 @@ import com.feng.randomreminder.ui.components.StatusBadge
 import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
+import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -86,6 +87,15 @@ internal data class ReminderEditorDefaultTimes(
 )
 
 private val RepeatRuleOptions = listOf("仅一次", "每天", "工作日", "周末", "每周")
+private val WeekdayOptions = listOf(
+    WeekdayOption(dayOfWeek = 1, label = "周一"),
+    WeekdayOption(dayOfWeek = 2, label = "周二"),
+    WeekdayOption(dayOfWeek = 3, label = "周三"),
+    WeekdayOption(dayOfWeek = 4, label = "周四"),
+    WeekdayOption(dayOfWeek = 5, label = "周五"),
+    WeekdayOption(dayOfWeek = 6, label = "周六"),
+    WeekdayOption(dayOfWeek = 7, label = "周日")
+)
 private const val MinutesPerDay = 24 * 60
 private const val WheelLoopItemCount = 720
 private const val WheelCenterOffset = 2
@@ -99,6 +109,11 @@ private enum class TimeField {
 internal data class ClockSelection(
     val hour: Int,
     val minute: Int
+)
+
+private data class WeekdayOption(
+    val dayOfWeek: Int,
+    val label: String
 )
 
 @Composable
@@ -121,10 +136,19 @@ fun EditorScreen(
     val stateKey = "${mode.name}-${initialReminder?.id.orEmpty()}"
     val initialRule = initialReminder?.rule
     val defaultTimes = remember(stateKey) { defaultReminderEditorTimes(LocalTime.now()) }
+    val defaultWeeklyDayOfWeek = remember(stateKey) {
+        defaultReminderEditorWeeklyDayOfWeek(LocalDate.now())
+    }
     val initialTimes = remember(stateKey, defaultTimes) {
         initialReminderEditorTimes(
             initialRule = initialRule,
             defaultTimes = defaultTimes
+        )
+    }
+    val initialWeeklyDayOfWeek = remember(stateKey, defaultWeeklyDayOfWeek) {
+        initialReminderEditorWeeklyDayOfWeek(
+            initialRule = initialRule,
+            defaultDayOfWeek = defaultWeeklyDayOfWeek
         )
     }
     val reminderEnabled = initialRule?.isEnabled ?: true
@@ -145,6 +169,9 @@ fun EditorScreen(
     }
     var repeatRule by rememberSaveable(stateKey, "repeatRule") {
         mutableStateOf(initialRule?.repeatRule?.toEditorDisplayText() ?: "每天")
+    }
+    var weeklyDayOfWeek by rememberSaveable(stateKey, "weeklyDayOfWeek") {
+        mutableStateOf(initialWeeklyDayOfWeek)
     }
     var showRepeatRuleDialog by rememberSaveable(stateKey, "repeatDialog") { mutableStateOf(false) }
     var fixedTime by rememberSaveable(stateKey, "fixedTime") {
@@ -198,6 +225,7 @@ fun EditorScreen(
             endTime = endTime,
             randomCount = randomCount,
             minInterval = minInterval,
+            weeklyDayOfWeek = weeklyDayOfWeek,
             isEnabled = reminderEnabled
         )
     }
@@ -289,9 +317,16 @@ fun EditorScreen(
                             onTitleChange = { reminderTitle = it },
                             content = reminderContent,
                             onContentChange = { reminderContent = it },
-                            repeatRule = repeatRule,
+                            repeatRule = repeatRule.toEditorDisplayValue(weeklyDayOfWeek),
                             onRepeatRuleClick = { showRepeatRuleDialog = true }
                         )
+
+                        if (repeatRule == "每周") {
+                            WeeklyDayFields(
+                                selectedDayOfWeek = weeklyDayOfWeek,
+                                onDaySelected = { weeklyDayOfWeek = it }
+                            )
+                        }
 
                         key(selectedType) {
                             when (selectedType) {
@@ -465,6 +500,43 @@ private fun RepeatRuleRow(
         value = value,
         onClick = onClick
     )
+}
+
+@Composable
+private fun WeeklyDayFields(
+    selectedDayOfWeek: Int,
+    onDaySelected: (Int) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+    ) {
+        Text(
+            text = "每周几",
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+        ) {
+            WeekdayOptions.take(4).forEach { option ->
+                ModeChip(
+                    text = option.label,
+                    selected = selectedDayOfWeek == option.dayOfWeek,
+                    onClick = { onDaySelected(option.dayOfWeek) }
+                )
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+        ) {
+            WeekdayOptions.drop(4).forEach { option ->
+                ModeChip(
+                    text = option.label,
+                    selected = selectedDayOfWeek == option.dayOfWeek,
+                    onClick = { onDaySelected(option.dayOfWeek) }
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -788,6 +860,18 @@ internal fun initialReminderEditorTimes(
             ?: defaultTimes.randomEndTime
     )
 
+internal fun defaultReminderEditorWeeklyDayOfWeek(today: LocalDate): Int =
+    today.dayOfWeek.value
+
+internal fun initialReminderEditorWeeklyDayOfWeek(
+    initialRule: ReminderRule?,
+    defaultDayOfWeek: Int
+): Int =
+    initialRule
+        ?.repeatRule
+        ?.singleWeeklyDayOfWeek()
+        ?: defaultDayOfWeek.coerceIn(1, 7)
+
 internal fun validateReminderForm(
     mode: ReminderEditorMode,
     selectedType: ReminderScheduleType,
@@ -798,6 +882,7 @@ internal fun validateReminderForm(
     endTime: String,
     randomCount: String,
     minInterval: String,
+    weeklyDayOfWeek: Int = 1,
     isEnabled: Boolean
 ): ReminderFormValidationResult {
     if (title.isBlank()) {
@@ -810,6 +895,7 @@ internal fun validateReminderForm(
             title = title,
             repeatRule = repeatRule,
             fixedTime = fixedTime,
+            weeklyDayOfWeek = weeklyDayOfWeek,
             isEnabled = isEnabled
         )
 
@@ -821,6 +907,7 @@ internal fun validateReminderForm(
             endTime = endTime,
             randomCount = randomCount,
             minInterval = minInterval,
+            weeklyDayOfWeek = weeklyDayOfWeek,
             isEnabled = isEnabled
         )
     }
@@ -847,6 +934,7 @@ internal fun buildScheduledReminderRule(
     title: String,
     repeatRule: String,
     fixedTime: String,
+    weeklyDayOfWeek: Int = 1,
     isEnabled: Boolean
 ): ReminderRuleBuildResult {
     val triggerTime = fixedTime.toTimeOfDay()
@@ -857,7 +945,7 @@ internal fun buildScheduledReminderRule(
             id = mode.formRuleId(),
             title = title.trim(),
             triggerTime = triggerTime,
-            repeatRule = repeatRule.toDomainRepeatRule(),
+            repeatRule = repeatRule.toDomainRepeatRule(weeklyDayOfWeek),
             isEnabled = isEnabled
         )
     )
@@ -871,6 +959,7 @@ internal fun buildRandomReminderRule(
     endTime: String,
     randomCount: String,
     minInterval: String,
+    weeklyDayOfWeek: Int = 1,
     isEnabled: Boolean
 ): ReminderRuleBuildResult {
     val start = startTime.toTimeOfDay()
@@ -886,7 +975,7 @@ internal fun buildRandomReminderRule(
         endTime = end,
         triggerCount = count,
         minIntervalMinutes = interval,
-        repeatRule = repeatRule.toDomainRepeatRule(),
+        repeatRule = repeatRule.toDomainRepeatRule(weeklyDayOfWeek),
         isEnabled = isEnabled
     )
 
@@ -919,13 +1008,13 @@ private fun String.toTimeOfDay(): TimeOfDay? {
     return if (time.isValid) time else null
 }
 
-private fun String.toDomainRepeatRule(): RepeatRule =
+private fun String.toDomainRepeatRule(weeklyDayOfWeek: Int): RepeatRule =
     when (this) {
         "仅一次" -> RepeatRule.Once
         "每天" -> RepeatRule.Daily
         "工作日" -> RepeatRule.Weekly(setOf(1, 2, 3, 4, 5))
         "周末" -> RepeatRule.Weekly(setOf(6, 7))
-        "每周" -> RepeatRule.Weekly(setOf(1))
+        "每周" -> RepeatRule.Weekly(setOf(weeklyDayOfWeek.coerceIn(1, 7)))
         else -> RepeatRule.Daily
     }
 
@@ -995,6 +1084,13 @@ private fun Int.toClockPart(): String {
     return "%02d".format(this)
 }
 
+private fun String.toEditorDisplayValue(weeklyDayOfWeek: Int): String =
+    if (this == "每周") {
+        "每周${weeklyDayOfWeek.toWeekdayText()}"
+    } else {
+        this
+    }
+
 private fun RepeatRule.toEditorDisplayText(): String =
     when (this) {
         RepeatRule.Once -> "仅一次"
@@ -1003,6 +1099,37 @@ private fun RepeatRule.toEditorDisplayText(): String =
             setOf(1, 2, 3, 4, 5) -> "工作日"
             setOf(6, 7) -> "周末"
             else -> "每周"
+        }
+    }
+
+private fun RepeatRule.singleWeeklyDayOfWeek(): Int? =
+    (this as? RepeatRule.Weekly)
+        ?.daysOfWeek
+        ?.singleOrNull()
+        ?.takeIf { it in 1..7 }
+
+private fun Int.toWeekdayText(): String =
+    when (this) {
+        1 -> "一"
+        2 -> "二"
+        3 -> "三"
+        4 -> "四"
+        5 -> "五"
+        6 -> "六"
+        7 -> "日"
+        else -> "?"
+    }
+
+private fun RepeatRule.toDetailRepeatText(): String =
+    when (this) {
+        RepeatRule.Once -> "仅一次"
+        RepeatRule.Daily -> "每天"
+        is RepeatRule.Weekly -> when (daysOfWeek) {
+            setOf(1, 2, 3, 4, 5) -> "工作日"
+            setOf(6, 7) -> "周末"
+            else -> daysOfWeek
+                .sorted()
+                .joinToString(prefix = "每周", separator = "、") { it.toWeekdayText() }
         }
     }
 
@@ -1107,7 +1234,7 @@ fun ReminderDetailScreen(
                         ReminderType.RANDOM -> "随机提醒"
                     }
                 )
-                DetailRow(label = "重复规则", value = rule.repeatRule.toEditorDisplayText())
+                DetailRow(label = "重复规则", value = rule.repeatRule.toDetailRepeatText())
                 DetailRow(label = "时间规则", value = displayTextUseCase(rule))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

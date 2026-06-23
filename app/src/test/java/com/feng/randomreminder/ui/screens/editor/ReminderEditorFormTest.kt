@@ -4,6 +4,7 @@ import com.feng.randomreminder.domain.model.RandomReminderRule
 import com.feng.randomreminder.domain.model.RepeatRule
 import com.feng.randomreminder.domain.model.ScheduledReminderRule
 import com.feng.randomreminder.domain.model.TimeOfDay
+import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +90,68 @@ class ReminderEditorFormTest {
 
         assertEquals("08:11", initialTimes.randomStartTime)
         assertEquals("13:47", initialTimes.randomEndTime)
+    }
+
+    @Test
+    fun createWeeklyReminderDefaultsToCurrentWeekday() {
+        val defaultDay = defaultReminderEditorWeeklyDayOfWeek(LocalDate.of(2026, 6, 25))
+
+        val result = validateReminderForm(
+            mode = ReminderEditorMode.Create,
+            selectedType = ReminderScheduleType.Timed,
+            title = "喝水",
+            repeatRule = "每周",
+            fixedTime = "10:30",
+            startTime = "09:00",
+            endTime = "18:00",
+            randomCount = "3",
+            minInterval = "30",
+            weeklyDayOfWeek = defaultDay,
+            isEnabled = true
+        )
+
+        assertTrue(result is ReminderFormValidationResult.Valid)
+        val rule = (result as ReminderFormValidationResult.Valid).rule as ScheduledReminderRule
+        assertEquals(RepeatRule.Weekly(setOf(4)), rule.repeatRule)
+    }
+
+    @Test
+    fun weeklyReminderSavesSelectedWednesday() {
+        val result = validateReminderForm(
+            mode = ReminderEditorMode.Create,
+            selectedType = ReminderScheduleType.Timed,
+            title = "喝水",
+            repeatRule = "每周",
+            fixedTime = "10:30",
+            startTime = "09:00",
+            endTime = "18:00",
+            randomCount = "3",
+            minInterval = "30",
+            weeklyDayOfWeek = 3,
+            isEnabled = true
+        )
+
+        assertTrue(result is ReminderFormValidationResult.Valid)
+        val rule = (result as ReminderFormValidationResult.Valid).rule as ScheduledReminderRule
+        assertEquals(RepeatRule.Weekly(setOf(3)), rule.repeatRule)
+    }
+
+    @Test
+    fun editWeeklyWednesdayReminderKeepsSavedWeekday() {
+        val scheduledRule = ScheduledReminderRule(
+            id = "rule-1",
+            title = "喝水",
+            triggerTime = TimeOfDay(hour = 6, minute = 27),
+            repeatRule = RepeatRule.Weekly(setOf(3)),
+            isEnabled = true
+        )
+
+        val initialDay = initialReminderEditorWeeklyDayOfWeek(
+            initialRule = scheduledRule,
+            defaultDayOfWeek = 4
+        )
+
+        assertEquals(3, initialDay)
     }
 
     @Test

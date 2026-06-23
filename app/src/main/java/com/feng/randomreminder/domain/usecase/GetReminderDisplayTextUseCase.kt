@@ -31,9 +31,13 @@ class GetReminderDisplayTextUseCase {
         when (this) {
             RepeatRule.Once -> "不重复"
             RepeatRule.Daily -> "每天"
-            is RepeatRule.Weekly -> daysOfWeek
-                .sorted()
-                .joinToString(prefix = "每周", separator = "、") { it.toWeekdayText() }
+            is RepeatRule.Weekly -> when (daysOfWeek) {
+                setOf(1, 2, 3, 4, 5) -> "工作日"
+                setOf(6, 7) -> "周末"
+                else -> daysOfWeek
+                    .sorted()
+                    .joinToString(prefix = "每周", separator = "、") { it.toWeekdayText() }
+            }
         }
 
     private fun Int.toWeekdayText(): String =
