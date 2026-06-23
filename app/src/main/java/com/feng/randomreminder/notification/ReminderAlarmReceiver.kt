@@ -53,7 +53,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             reminderId = reminderId,
             planId = planId,
             requestCode = requestCode,
-            nowMillis = receivedAt
+            nowMillis = receivedAt,
+            isSnoozeAlarm = isSnoozeAlarm
         )
 
         CoroutineScope(Dispatchers.IO).launch {
@@ -83,6 +84,21 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 } else {
                     showReminderNotificationIfValid(appContext, reminderId, planId, isSnoozeAlarm)
                 }
+            } catch (error: Throwable) {
+                ReminderScheduleDiagnostics.recordReceiverError(
+                    error = error,
+                    reminderId = reminderId,
+                    planId = planId,
+                    isSnoozeAlarm = isSnoozeAlarm
+                )
+                ReminderScheduleDiagnostics.recordReceiverEvent(
+                    event = "skip",
+                    reminderId = reminderId,
+                    planId = planId,
+                    requestCode = requestCode,
+                    isSnoozeAlarm = isSnoozeAlarm,
+                    skipReason = "receiver_exception_${error.javaClass.simpleName}"
+                )
             } finally {
                 pendingResult.finish()
             }

@@ -32,6 +32,7 @@ object ReminderScheduleDiagnostics {
         reminderDeleted: Boolean? = null,
         notificationAllowed: Boolean? = null,
         reminderChannelAllowed: Boolean? = null,
+        isSnoozeAlarm: Boolean? = null,
         notifyCalled: Boolean? = null,
         notificationId: Int? = null,
         skipReason: String? = null
@@ -51,6 +52,7 @@ object ReminderScheduleDiagnostics {
                     "reminderDeleted=${reminderDeleted ?: "unknown"}, " +
                     "notificationPermissionGranted=${notificationAllowed ?: "unknown"}, " +
                     "channelEnabled=${reminderChannelAllowed ?: "unknown"}, " +
+                    "isSnoozeAlarm=${isSnoozeAlarm ?: "unknown"}, " +
                     "notifyCalled=${notifyCalled ?: false}, " +
                     "notificationId=${notificationId ?: "none"}, " +
                     "skipReason=${skipReason ?: "none"}"
@@ -226,11 +228,110 @@ object ReminderScheduleDiagnostics {
                     "planId=$planId, " +
                     "reminderId=$reminderId, " +
                     "snoozeUntilMillis=${snoozeUntilMillis ?: "none"}, " +
+                    "alarmApi=setAlarmClock, " +
                     "snoozeReconcileRegistration=true, " +
                     "overdueImmediateRetry=$overdueImmediateRetry, " +
                     "registered=$registered, " +
                     "skipReason=${skipReason ?: "none"}"
             )
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+    }
+
+    fun recordBootReceiverEvent(action: String, exported: Boolean) {
+        logInfo(
+            "bootReceiverEvent=received, " +
+                "bootAction=$action, " +
+                "bootReceiverExportedCheck=$exported"
+        )
+    }
+
+    fun recordBootGoAsyncStart() {
+        logInfo("bootGoAsyncStart=true")
+    }
+
+    fun recordBootReconcileStart(nowMillis: Long) {
+        logInfo(
+            "bootReconcileStart=true, " +
+                "nowMillis=$nowMillis"
+        )
+    }
+
+    fun recordBootReconcileEnd(
+        pendingPlanCount: Int,
+        activeSnoozeCount: Int,
+        registeredCount: Int,
+        skippedCount: Int
+    ) {
+        logInfo(
+            "bootReconcileEnd=true, " +
+                "pendingPlanCount=$pendingPlanCount, " +
+                "activeSnoozeCount=$activeSnoozeCount, " +
+                "registeredCount=$registeredCount, " +
+                "skippedCount=$skippedCount"
+        )
+    }
+
+    fun recordPlanReconcileItem(
+        planId: String,
+        reminderId: String,
+        triggerAtMillis: Long,
+        nowMillis: Long,
+        registered: Boolean,
+        overdueImmediateRetry: Boolean = false,
+        skipReason: String? = null
+    ) {
+        logInfo(
+            "planReconcileItem=true, " +
+                "reminderId=$reminderId, " +
+                "planId=$planId, " +
+                "triggerAtMillis=$triggerAtMillis, " +
+                "nowMillis=$nowMillis, " +
+                "alarmApi=setAlarmClock, " +
+                "overdueImmediateRetry=$overdueImmediateRetry, " +
+                "registered=$registered, " +
+                "skipReason=${skipReason ?: "none"}"
+        )
+    }
+
+    fun recordPlanReconcileStart(pendingPlanCount: Int, nowMillis: Long) {
+        logInfo(
+            "planReconcileStart=true, " +
+                "pendingPlanCount=$pendingPlanCount, " +
+                "nowMillis=$nowMillis"
+        )
+    }
+
+    fun recordBootReceiverError(error: Throwable) {
+        logInfo(
+            "bootReceiverError=${error.javaClass.simpleName}, " +
+                "message=${error.message.orEmpty().replace(',', ';')}"
+        )
+    }
+
+    fun recordBootReceiverFinish() {
+        logInfo("bootReceiverFinish=true")
+    }
+
+    fun recordReceiverError(
+        error: Throwable,
+        reminderId: String?,
+        planId: String?,
+        isSnoozeAlarm: Boolean
+    ) {
+        logInfo(
+            "receiverError=${error.javaClass.simpleName}, " +
+                "reminderId=${reminderId.orEmpty()}, " +
+                "planId=${planId.orEmpty()}, " +
+                "isSnoozeAlarm=$isSnoozeAlarm, " +
+                "message=${error.message.orEmpty().replace(',', ';')}"
+        )
+    }
+
+    private fun logInfo(message: String) {
+        try {
+            Log.i(LogTag, message)
         } catch (_: RuntimeException) {
             // Local JVM unit tests do not provide android.util.Log.
         }
