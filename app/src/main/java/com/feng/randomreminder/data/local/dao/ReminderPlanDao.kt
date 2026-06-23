@@ -28,6 +28,21 @@ interface ReminderPlanDao {
     @Query(
         """
         SELECT * FROM reminder_plans
+        WHERE planDate = :planDate
+        AND status = :pendingStatus
+        AND triggerAtMillis > :nowMillis
+        ORDER BY triggerAtMillis ASC
+        """
+    )
+    fun observePendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): Flow<List<ReminderPlanEntity>>
+
+    @Query(
+        """
+        SELECT * FROM reminder_plans
         WHERE reminderId = :reminderId
         AND planDate = :planDate
         AND status != :canceledStatus

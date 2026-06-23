@@ -35,6 +35,18 @@ class ReminderPlanRepository(
             plans.map { it.toRecord() }
         }
 
+    fun observeFuturePendingPlansForDate(
+        date: LocalDate,
+        nowMillis: Long
+    ): Flow<List<ReminderPlanRecord>> =
+        reminderPlanDao.observePendingPlansByDateAfter(
+            planDate = date.toString(),
+            pendingStatus = ReminderPlanStatus.PENDING,
+            nowMillis = nowMillis
+        ).map { plans ->
+            plans.map { it.toRecord() }
+        }
+
     suspend fun generatePlansForDate(date: LocalDate = LocalDate.now(zoneId)): Int {
         val reminders = reminderDao.getActiveReminders()
         var insertedCount = 0

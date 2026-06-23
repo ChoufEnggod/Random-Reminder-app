@@ -53,8 +53,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.feng.randomreminder.data.local.database.AppDatabase
+import com.feng.randomreminder.data.local.dao.ReminderPlanStatus
+import com.feng.randomreminder.data.repository.ReminderPlanRecord
 import com.feng.randomreminder.data.repository.ReminderPlanRepository
+import com.feng.randomreminder.data.repository.ReminderRecord
 import com.feng.randomreminder.data.repository.ReminderRepository
+import com.feng.randomreminder.domain.model.ReminderType
+import com.feng.randomreminder.domain.model.RepeatRule
 import com.feng.randomreminder.ui.animation.AppMotion
 import com.feng.randomreminder.ui.screens.appearance.AppearanceScreen
 import com.feng.randomreminder.ui.screens.appearance.CustomColorScreen
@@ -65,6 +70,7 @@ import com.feng.randomreminder.ui.screens.history.HistoryDetailScreen
 import com.feng.randomreminder.ui.screens.history.HistoryScreen
 import com.feng.randomreminder.ui.screens.home.HomeScreen
 import com.feng.randomreminder.ui.screens.home.RemindersScreen
+import com.feng.randomreminder.ui.screens.home.TodayPlanSummary
 import com.feng.randomreminder.ui.screens.settings.AboutAppScreen
 import com.feng.randomreminder.ui.screens.settings.PermissionInfoScreen
 import com.feng.randomreminder.ui.screens.settings.SettingsScreen
@@ -72,7 +78,10 @@ import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 enum class AppDestination(
     val label: String
@@ -126,6 +135,20 @@ fun NavigationShell(
         )
     }
     val reminders by reminderRepository.observeReminders().collectAsState(initial = emptyList())
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val today = remember { LocalDate.now() }
+    val zoneId = remember { ZoneId.systemDefault() }
+    val todayPlans by reminderPlanRepository
+        .observeFuturePendingPlansForDate(today, nowMillis)
+        .collectAsState(initial = emptyList())
+    val todayPlanSummaries = remember(reminders, todayPlans, nowMillis) {
+        buildTodayPlanSummaries(
+            reminders = reminders,
+            plans = todayPlans,
+            planDate = today.toString(),
+            zoneId = zoneId
+        )
+    }
     val pagerPages = remember {
         listOf(
             MainPagerPage(AppDestination.Home, AppDestination.Home.label),
@@ -223,6 +246,13 @@ fun NavigationShell(
         reminderPlanRepository.generatePlansForDate(LocalDate.now())
     }
 
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(60_000)
+        }
+    }
+
     BackHandler(enabled = currentSecondary != null) {
         popSecondary()
     }
@@ -245,7 +275,12 @@ fun NavigationShell(
                 key = { pageIndex -> pagerPages[pageIndex].destination.name }
             ) { pageIndex ->
                 when (pagerPages[pageIndex].destination) {
-                    AppDestination.Home -> HomeScreen()
+                    AppDestination.Home -> HomeScreen(
+                        todayPlans = todayPlanSummaries,
+                        onOpenReminderDetail = { id ->
+                            safeNavigate(SecondaryDestination.ReminderDetail(id))
+                        }
+                    )
 
                     AppDestination.Reminders -> RemindersScreen(
                         reminders = reminders,
@@ -355,6 +390,77 @@ fun NavigationShell(
         }
     }
 }
+
+private fun buildTodayPlanSummaries(
+    reminders: List<ReminderRecord>,
+    plans: List<ReminderPlanRecord>,
+    planDate: String,
+    zoneId: ZoneId
+): List<TodayPlanSummary> {
+    val remindersById = reminders.associateBy { it.id }
+    val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+    return plans
+        .asSequence()
+        .filter { it.planDate == planDate }
+        .filter { it.status == ReminderPlanStatus.PENDING }
+        .groupBy { it.reminderId }
+        .mapNotNull { (reminderId, reminderPlans) ->
+            val reminder = remindersById[reminderId] ?: return@mapNotNull null
+            if (!reminder.rule.isEnabled) return@mapNotNull null
+            val firstTriggerAtMillis = reminderPlans.minOfOrNull { it.triggerAtMillis }
+                ?: return@mapNotNull null
+            TodayPlanSummary(
+                reminderId = reminderId,
+                title = reminder.title,
+                reminderType = reminder.rule.type,
+                plannedCount = reminderPlans.size,
+                scheduledTimeText = if (reminder.rule.type == ReminderType.SCHEDULED) {
+                    Instant.ofEpochMilli(firstTriggerAtMillis)
+                        .atZone(zoneId)
+                        .toLocalTime()
+                        .format(timeFormatter)
+                } else {
+                    null
+                },
+                repeatText = reminder.rule.repeatRule.toTodayPlanRepeatText(),
+                isEnabled = reminder.rule.isEnabled,
+                isPending = true
+            )
+        }
+        .sortedWith(
+            compareBy<TodayPlanSummary> { summary ->
+                plans.filter { it.reminderId == summary.reminderId }
+                    .minOfOrNull { it.triggerAtMillis }
+                    ?: Long.MAX_VALUE
+            }.thenBy { it.title }
+        )
+}
+
+private fun RepeatRule.toTodayPlanRepeatText(): String =
+    when (this) {
+        RepeatRule.Once -> "仅一次"
+        RepeatRule.Daily -> "每天"
+        is RepeatRule.Weekly -> when (daysOfWeek) {
+            setOf(1, 2, 3, 4, 5) -> "工作日"
+            setOf(6, 7) -> "周末"
+            else -> daysOfWeek
+                .sorted()
+                .joinToString(prefix = "每周", separator = "、") { it.toWeekdayText() }
+        }
+    }
+
+private fun Int.toWeekdayText(): String =
+    when (this) {
+        1 -> "一"
+        2 -> "二"
+        3 -> "三"
+        4 -> "四"
+        5 -> "五"
+        6 -> "六"
+        7 -> "日"
+        else -> "?"
+    }
 
 @Composable
 private fun BottomNavIcon(

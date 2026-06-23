@@ -431,6 +431,21 @@ private class RepoFakeReminderPlanDao : ReminderPlanDao {
                 .sortedBy { it.triggerAtMillis }
         }
 
+    override fun observePendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): Flow<List<ReminderPlanEntity>> =
+        rows.map { entities ->
+            entities
+                .filter {
+                    it.planDate == planDate &&
+                        it.status == pendingStatus &&
+                        it.triggerAtMillis > nowMillis
+                }
+                .sortedBy { it.triggerAtMillis }
+        }
+
     override suspend fun getActivePlansForReminderDate(
         reminderId: String,
         planDate: String,

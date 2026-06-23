@@ -18,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.feng.randomreminder.data.repository.ReminderRecord
+import com.feng.randomreminder.domain.model.ReminderType
 import com.feng.randomreminder.domain.usecase.GetReminderDisplayTextUseCase
 import com.feng.randomreminder.ui.components.AppButton
+import com.feng.randomreminder.ui.components.SegmentedProgressBar
 import com.feng.randomreminder.ui.components.StatusBadge
 import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppRadius
@@ -28,14 +30,13 @@ import com.feng.randomreminder.ui.theme.AppSpacing
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
-    todayReminders: List<ReminderRecord> = emptyList(),
+    todayPlans: List<TodayPlanSummary> = emptyList(),
     onOpenReminderDetail: (String) -> Unit = {}
 ) {
     val screenPadding = AppSpacing.current.extraLarge
     val itemSpacing = AppSpacing.current.small
     val contentSpacing = AppSpacing.current.extraSmall
     val cardShape = AppRadius.current.extraLargeShape
-    val displayTextUseCase = remember { GetReminderDisplayTextUseCase() }
 
     LazyColumn(
         modifier = modifier
@@ -52,7 +53,11 @@ fun HomeScreen(
                     style = MaterialTheme.typography.headlineMedium
                 )
                 Text(
-                    text = "今天还没有需要处理的提醒",
+                    text = if (todayPlans.isEmpty()) {
+                        "今天还没有需要处理的提醒"
+                    } else {
+                        "今天计划"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -81,19 +86,19 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = if (todayReminders.isEmpty()) {
-                            "今日暂无待处理提醒"
+                        text = if (todayPlans.isEmpty()) {
+                            "今天还没有需要处理的提醒"
                         } else {
-                            "今日有 ${todayReminders.size} 条待处理提醒"
+                            "今日计划 ${todayPlans.size} 项"
                         },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = if (todayReminders.isEmpty()) {
-                            "保存提醒后，接入通知计划后将在这里显示今日提醒。"
+                        text = if (todayPlans.isEmpty()) {
+                            "新建今天适用的提醒后，这里会显示今日计划。"
                         } else {
-                            "按提醒规则安排今天需要处理的事项。"
+                            "等待通知触发"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -102,16 +107,15 @@ fun HomeScreen(
             }
         }
 
-        todayReminders.forEachIndexed { index, reminder ->
-            item(key = "today-${reminder.id}") {
-                ReminderTaskCard(
-                    reminder = reminder,
-                    displayText = displayTextUseCase(reminder.rule),
-                    onClick = { onOpenReminderDetail(reminder.id) }
+        todayPlans.forEachIndexed { index, plan ->
+            item(key = "today-${plan.reminderId}") {
+                TodayPlanCard(
+                    plan = plan,
+                    onClick = { onOpenReminderDetail(plan.reminderId) }
                 )
             }
-            if (index < todayReminders.lastIndex) {
-                item(key = "today-divider-${reminder.id}") {
+            if (index < todayPlans.lastIndex) {
+                item(key = "today-divider-${plan.reminderId}") {
                     TaskListDivider()
                 }
             }
@@ -174,6 +178,94 @@ fun RemindersScreen(
             )
             if (index < reminders.lastIndex) {
                 TaskListDivider()
+            }
+        }
+    }
+}
+
+data class TodayPlanSummary(
+    val reminderId: String,
+    val title: String,
+    val reminderType: ReminderType,
+    val plannedCount: Int,
+    val scheduledTimeText: String?,
+    val repeatText: String,
+    val isEnabled: Boolean,
+    val isPending: Boolean
+)
+
+@Composable
+private fun TodayPlanCard(
+    plan: TodayPlanSummary,
+    onClick: () -> Unit
+) {
+    val textAlpha = if (plan.isEnabled) 1f else 0.72f
+    val typeText = when (plan.reminderType) {
+        ReminderType.RANDOM -> "随机"
+        ReminderType.SCHEDULED -> "定时"
+    }
+    val statusText = when {
+        !plan.isEnabled -> "已暂停"
+        plan.isPending -> "待处理"
+        else -> "已计划"
+    }
+
+    androidx.compose.material3.Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppRadius.current.largeShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (plan.isEnabled) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+            },
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(AppSpacing.current.large)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = plan.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha)
+                )
+                StatusBadge(
+                    text = statusText,
+                    tone = if (plan.isEnabled && plan.isPending) {
+                        StatusBadgeTone.Info
+                    } else {
+                        StatusBadgeTone.Neutral
+                    }
+                )
+            }
+    Text(
+                text = when (plan.reminderType) {
+                    ReminderType.SCHEDULED -> "今天 ${plan.scheduledTimeText.orEmpty()} · ${plan.repeatText} · $typeText"
+                    ReminderType.RANDOM -> "今日 ${plan.plannedCount} 次提醒 · ${plan.repeatText} · $typeText"
+                },
+                modifier = Modifier.padding(top = AppSpacing.current.small),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
+            )
+            if (plan.reminderType == ReminderType.RANDOM) {
+                Text(
+                    text = "已计划 ${plan.plannedCount} 次",
+                    modifier = Modifier.padding(top = AppSpacing.current.extraSmall),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
+                )
+                SegmentedProgressBar(
+                    completedCount = plan.plannedCount,
+                    totalCount = plan.plannedCount,
+                    modifier = Modifier.padding(top = AppSpacing.current.small)
+                )
             }
         }
     }

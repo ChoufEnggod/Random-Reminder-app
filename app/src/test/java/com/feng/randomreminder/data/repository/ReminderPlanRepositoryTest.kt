@@ -133,6 +133,52 @@ class ReminderPlanRepositoryTest {
     }
 
     @Test
+    fun weeklyWednesdayReminderGeneratesOnWednesday() = runTest {
+        val wednesday = LocalDate.of(2026, 6, 24)
+        val reminderDao = PlanFakeReminderDao()
+        val planDao = FakeReminderPlanDao()
+        reminderDao.insert(scheduledReminder(repeatRule = "WEEKLY:3"))
+        val repository = createRepository(reminderDao, planDao)
+
+        val inserted = repository.generatePlansForDate(wednesday)
+
+        assertEquals(1, inserted)
+        assertEquals(1, repository.observePlansForDate(wednesday).first().size)
+    }
+
+    @Test
+    fun weeklyWednesdayReminderDoesNotGenerateOnNonWednesday() = runTest {
+        val thursday = LocalDate.of(2026, 6, 25)
+        val reminderDao = PlanFakeReminderDao()
+        val planDao = FakeReminderPlanDao()
+        reminderDao.insert(scheduledReminder(repeatRule = "WEEKLY:3"))
+        val repository = createRepository(reminderDao, planDao)
+
+        val inserted = repository.generatePlansForDate(thursday)
+
+        assertEquals(0, inserted)
+        assertEquals(emptyList<ReminderPlanRecord>(), repository.observePlansForDate(thursday).first())
+    }
+
+    @Test
+    fun workdayWeekendDailyAndOnceRepeatRulesKeepExistingPlanLogic() = runTest {
+        val saturday = LocalDate.of(2026, 6, 27)
+        val reminderDao = PlanFakeReminderDao()
+        val planDao = FakeReminderPlanDao()
+        reminderDao.insert(scheduledReminder(id = "daily", repeatRule = "DAILY"))
+        reminderDao.insert(scheduledReminder(id = "once", repeatRule = "ONCE"))
+        reminderDao.insert(scheduledReminder(id = "workday", repeatRule = "WEEKLY:1,2,3,4,5"))
+        reminderDao.insert(scheduledReminder(id = "weekend", repeatRule = "WEEKLY:6,7"))
+        val repository = createRepository(reminderDao, planDao)
+
+        val inserted = repository.generatePlansForDate(saturday)
+
+        val reminderIds = repository.observePlansForDate(saturday).first().map { it.reminderId }.toSet()
+        assertEquals(2, inserted)
+        assertEquals(setOf("daily", "weekend"), reminderIds)
+    }
+
+    @Test
     fun repeatedGenerationForSameDayDoesNotInsertDuplicates() = runTest {
         val reminderDao = PlanFakeReminderDao()
         val planDao = FakeReminderPlanDao()
@@ -377,6 +423,21 @@ private class FakeReminderPlanDao : ReminderPlanDao {
         rows.map { entities ->
             entities
                 .filter { it.planDate == planDate && it.status != canceledStatus }
+                .sortedBy { it.triggerAtMillis }
+        }
+
+    override fun observePendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): Flow<List<ReminderPlanEntity>> =
+        rows.map { entities ->
+            entities
+                .filter {
+                    it.planDate == planDate &&
+                        it.status == pendingStatus &&
+                        it.triggerAtMillis > nowMillis
+                }
                 .sortedBy { it.triggerAtMillis }
         }
 
