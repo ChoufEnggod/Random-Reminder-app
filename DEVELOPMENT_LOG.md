@@ -1,5 +1,21 @@
 # Development Log
 
+## Commit: c2591b6
+- Message: feat: add reminder pause and resume
+- 子项目/阶段: Data 子项目 + Reminder UI 子项目 / 暂停与启用提醒
+- 主要内容: ReminderDao 新增 updateEnabled；ReminderRepository 新增 updateEnabled；提醒详情页支持“暂停提醒 / 启用提醒”；提醒列表显示“已暂停”状态；编辑已暂停提醒时保留暂停状态，不会自动恢复启用；删除逻辑不变，软删除和暂停状态不混用；文案统一使用“已暂停”；增加 Repository 测试覆盖。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/data/local/dao/ReminderDao.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderRepository.kt
+  - app/src/main/java/com/feng/randomreminder/domain/usecase/GetReminderDisplayTextUseCase.kt
+  - app/src/main/java/com/feng/randomreminder/ui/navigation/NavigationShell.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/editor/EditorScreen.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/home/HomeScreen.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/ReminderRepositoryTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 本阶段只保存 enabled 状态，不接入 AlarmManager；后续 Notification 子项目会让暂停状态影响真实通知排程。未接入通知权限、通知发送、开机恢复或真实历史统计图。
+
 ## Commit: 23191f1
 - Message: chore: clean reminder list states
 - 子项目/阶段: UI 项目 / 空状态与分隔线收尾
