@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,8 +40,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.feng.randomreminder.ui.animation.AppMotion
 import com.feng.randomreminder.ui.screens.appearance.AppearanceScreen
@@ -247,8 +256,14 @@ fun NavigationShell(
         ) {
             NavigationBar {
                 pagerPages.forEachIndexed { index, page ->
+                    val selected = selectedMainPage == index
+                    val iconColor = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    }
                     NavigationBarItem(
-                        selected = selectedMainPage == index,
+                        selected = selected,
                         onClick = {
                             if (selectedMainPage != index) {
                                 coroutineScope.launch {
@@ -259,8 +274,20 @@ fun NavigationShell(
                                 }
                             }
                         },
-                        icon = {},
-                        label = { Text(text = page.label) }
+                        icon = {
+                            BottomNavIcon(
+                                destination = page.destination,
+                                color = iconColor
+                            )
+                        },
+                        label = { Text(text = page.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            indicatorColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
                     )
                 }
             }
@@ -298,6 +325,81 @@ fun NavigationShell(
     }
 }
 
+@Composable
+private fun BottomNavIcon(
+    destination: AppDestination,
+    color: Color
+) {
+    Canvas(modifier = Modifier.size(22.dp)) {
+        val strokeWidth = 1.8.dp.toPx()
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+        val w = size.width
+        val h = size.height
+
+        when (destination) {
+            AppDestination.Home -> {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.18f, h * 0.16f),
+                    size = Size(w * 0.64f, h * 0.68f),
+                    cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+                    style = Stroke(strokeWidth)
+                )
+                drawLine(color, Offset(w * 0.28f, h * 0.34f), Offset(w * 0.72f, h * 0.34f), strokeWidth, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.34f, h * 0.5f), Offset(w * 0.66f, h * 0.5f), strokeWidth, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.34f, h * 0.64f), Offset(w * 0.56f, h * 0.64f), strokeWidth, StrokeCap.Round)
+            }
+
+            AppDestination.Reminders -> {
+                drawArc(
+                    color = color,
+                    startAngle = 205f,
+                    sweepAngle = 130f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.24f, h * 0.18f),
+                    size = Size(w * 0.52f, h * 0.58f),
+                    style = stroke
+                )
+                drawLine(color, Offset(w * 0.3f, h * 0.68f), Offset(w * 0.7f, h * 0.68f), strokeWidth, StrokeCap.Round)
+                drawCircle(color, radius = w * 0.055f, center = Offset(w * 0.5f, h * 0.8f))
+            }
+
+            AppDestination.History -> {
+                drawLine(color, Offset(w * 0.18f, h * 0.82f), Offset(w * 0.84f, h * 0.82f), strokeWidth, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.28f, h * 0.62f), Offset(w * 0.28f, h * 0.82f), strokeWidth, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.5f, h * 0.42f), Offset(w * 0.5f, h * 0.82f), strokeWidth, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.72f, h * 0.25f), Offset(w * 0.72f, h * 0.82f), strokeWidth, StrokeCap.Round)
+            }
+
+            AppDestination.Settings -> {
+                drawCircle(
+                    color = color,
+                    radius = w * 0.2f,
+                    center = Offset(w * 0.5f, h * 0.5f),
+                    style = Stroke(strokeWidth)
+                )
+                drawCircle(color, radius = w * 0.055f, center = Offset(w * 0.5f, h * 0.5f))
+                listOf(0f, 60f, 120f, 180f, 240f, 300f).forEach { degrees ->
+                    val radians = Math.toRadians(degrees.toDouble()).toFloat()
+                    val start = Offset(
+                        x = w * 0.5f + kotlin.math.cos(radians) * w * 0.29f,
+                        y = h * 0.5f + kotlin.math.sin(radians) * h * 0.29f
+                    )
+                    val end = Offset(
+                        x = w * 0.5f + kotlin.math.cos(radians) * w * 0.38f,
+                        y = h * 0.5f + kotlin.math.sin(radians) * h * 0.38f
+                    )
+                    drawLine(color, start, end, strokeWidth, StrokeCap.Round)
+                }
+            }
+
+            AppDestination.Editor,
+            AppDestination.HistoryDetail,
+            AppDestination.Appearance -> Unit
+        }
+    }
+}
+
 
 @Composable
 private fun SecondaryDestinationContent(
@@ -319,7 +421,9 @@ private fun SecondaryDestinationContent(
             }
         )
 
-        is SecondaryDestination.HistoryDetail -> HistoryDetailScreen()
+        is SecondaryDestination.HistoryDetail -> HistoryDetailScreen(
+            historyId = destination.id
+        )
         SecondaryDestination.Appearance -> AppearanceScreen(
             onOpenCustomColor = {
                 safeNavigate(SecondaryDestination.CustomColor)
