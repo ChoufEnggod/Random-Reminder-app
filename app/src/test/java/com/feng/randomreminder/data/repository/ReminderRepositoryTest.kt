@@ -94,6 +94,75 @@ class ReminderRepositoryTest {
     }
 
     @Test
+    fun updateReminderKeepsEnabledState() = runTest {
+        var now = 100L
+        val dao = FakeReminderDao()
+        val repository = ReminderRepository(
+            reminderDao = dao,
+            clock = { now },
+            idProvider = { "reminder-1" }
+        )
+        repository.createReminder(
+            content = "first",
+            rule = ScheduledReminderRule(
+                id = "draft",
+                title = "旧标题",
+                triggerTime = TimeOfDay(hour = 8, minute = 0),
+                repeatRule = RepeatRule.Once,
+                isEnabled = true
+            )
+        )
+
+        now = 150L
+        repository.updateEnabled("reminder-1", false)
+        now = 200L
+        repository.updateReminder(
+            id = "reminder-1",
+            content = "updated",
+            rule = ScheduledReminderRule(
+                id = "draft",
+                title = "新标题",
+                triggerTime = TimeOfDay(hour = 9, minute = 0),
+                repeatRule = RepeatRule.Daily,
+                isEnabled = false
+            )
+        )
+
+        val updated = repository.observeReminder("reminder-1").first()
+        assertEquals(false, updated?.rule?.isEnabled)
+        assertEquals(false, dao.rawRows().single().enabled)
+    }
+
+    @Test
+    fun updateEnabledKeepsReminderVisibleAndOnlyChangesEnabledState() = runTest {
+        var now = 100L
+        val dao = FakeReminderDao()
+        val repository = ReminderRepository(
+            reminderDao = dao,
+            clock = { now },
+            idProvider = { "reminder-1" }
+        )
+        repository.createReminder(
+            content = "active",
+            rule = ScheduledReminderRule(
+                id = "draft",
+                title = "active",
+                triggerTime = TimeOfDay(hour = 8, minute = 0),
+                repeatRule = RepeatRule.Once,
+                isEnabled = true
+            )
+        )
+
+        now = 250L
+        repository.updateEnabled("reminder-1", false)
+
+        val visible = repository.observeReminders().first().single()
+        assertEquals(false, visible.rule.isEnabled)
+        assertEquals(null, dao.rawRows().single().deletedAt)
+        assertEquals(250L, dao.rawRows().single().updatedAt)
+    }
+
+    @Test
     fun observeReminderIgnoresSoftDeletedRows() = runTest {
         val dao = FakeReminderDao()
         dao.insert(
@@ -185,6 +254,22 @@ private class FakeReminderDao : ReminderDao {
                 existing.copy(
                     updatedAt = deletedAt,
                     deletedAt = deletedAt
+                )
+            } else {
+                existing
+            }
+        }
+        return changed
+    }
+
+    override suspend fun updateEnabled(id: String, enabled: Boolean, updatedAt: Long): Int {
+        var changed = 0
+        rows.value = rows.value.map { existing ->
+            if (existing.id == id && existing.deletedAt == null) {
+                changed += 1
+                existing.copy(
+                    enabled = enabled,
+                    updatedAt = updatedAt
                 )
             } else {
                 existing

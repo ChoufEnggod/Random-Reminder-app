@@ -447,6 +447,9 @@ private fun SecondaryDestinationContent(
             onOpenEditReminder = {
                 safeNavigate(SecondaryDestination.EditReminder(destination.id))
             },
+            onUpdateEnabled = { id, enabled ->
+                reminderRepository.updateEnabled(id = id, enabled = enabled)
+            },
             onDeleteReminder = { id ->
                 reminderRepository.softDeleteReminder(id = id)
             },

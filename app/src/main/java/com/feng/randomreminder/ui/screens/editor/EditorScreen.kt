@@ -97,6 +97,7 @@ fun EditorScreen(
     }
     val stateKey = "${mode.name}-${initialReminder?.id.orEmpty()}"
     val initialRule = initialReminder?.rule
+    val reminderEnabled = initialRule?.isEnabled ?: true
     var selectedTypeName by rememberSaveable(stateKey, "selectedType") {
         mutableStateOf(
             when (initialRule?.type) {
@@ -149,7 +150,8 @@ fun EditorScreen(
             startTime = startTime,
             endTime = endTime,
             randomCount = randomCount,
-            minInterval = minInterval
+            minInterval = minInterval,
+            isEnabled = reminderEnabled
         )
     }
 
@@ -681,7 +683,8 @@ private fun validateReminderForm(
     startTime: String,
     endTime: String,
     randomCount: String,
-    minInterval: String
+    minInterval: String,
+    isEnabled: Boolean
 ): ReminderFormValidationResult {
     if (title.isBlank()) {
         return ReminderFormValidationResult.Invalid("请输入提醒标题。")
@@ -692,7 +695,8 @@ private fun validateReminderForm(
             mode = mode,
             title = title,
             repeatRule = repeatRule,
-            fixedTime = fixedTime
+            fixedTime = fixedTime,
+            isEnabled = isEnabled
         )
 
         ReminderScheduleType.Random -> buildRandomReminderRule(
@@ -702,7 +706,8 @@ private fun validateReminderForm(
             startTime = startTime,
             endTime = endTime,
             randomCount = randomCount,
-            minInterval = minInterval
+            minInterval = minInterval,
+            isEnabled = isEnabled
         )
     }
 
@@ -727,7 +732,8 @@ private fun buildScheduledReminderRule(
     mode: ReminderEditorMode,
     title: String,
     repeatRule: String,
-    fixedTime: String
+    fixedTime: String,
+    isEnabled: Boolean
 ): ReminderRuleBuildResult {
     val triggerTime = fixedTime.toTimeOfDay()
         ?: return ReminderRuleBuildResult.Invalid("时间格式无效。")
@@ -738,7 +744,7 @@ private fun buildScheduledReminderRule(
             title = title.trim(),
             triggerTime = triggerTime,
             repeatRule = repeatRule.toDomainRepeatRule(),
-            isEnabled = true
+            isEnabled = isEnabled
         )
     )
 }
@@ -750,7 +756,8 @@ private fun buildRandomReminderRule(
     startTime: String,
     endTime: String,
     randomCount: String,
-    minInterval: String
+    minInterval: String,
+    isEnabled: Boolean
 ): ReminderRuleBuildResult {
     val start = startTime.toTimeOfDay()
         ?: return ReminderRuleBuildResult.Invalid("时间格式无效。")
@@ -766,7 +773,7 @@ private fun buildRandomReminderRule(
         triggerCount = count,
         minIntervalMinutes = interval,
         repeatRule = repeatRule.toDomainRepeatRule(),
-        isEnabled = true
+        isEnabled = isEnabled
     )
 
     val validationResult = RandomReminderValidator().validate(
@@ -879,6 +886,7 @@ fun ReminderDetailScreen(
     modifier: Modifier = Modifier,
     reminder: ReminderRecord? = null,
     onOpenEditReminder: () -> Unit = {},
+    onUpdateEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
     onDeleteReminder: suspend (String) -> Unit = {},
     onDeleteComplete: () -> Unit = {}
 ) {
@@ -999,12 +1007,16 @@ fun ReminderDetailScreen(
                     Text(text = "编辑")
                 }
                 AppButton(
-                    onClick = {},
+                    onClick = {
+                        coroutineScope.launch {
+                            onUpdateEnabled(reminder.id, !rule.isEnabled)
+                        }
+                    },
                     shape = AppRadius.current.pillShape,
                     variant = AppButtonVariant.Outline,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "暂停")
+                    Text(text = if (rule.isEnabled) "暂停提醒" else "启用提醒")
                 }
                 AppButton(
                     onClick = { showDeleteDialog = true },

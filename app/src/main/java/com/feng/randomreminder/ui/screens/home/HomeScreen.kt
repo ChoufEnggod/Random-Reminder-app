@@ -2,6 +2,7 @@ package com.feng.randomreminder.ui.screens.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,11 +14,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.feng.randomreminder.data.repository.ReminderRecord
 import com.feng.randomreminder.domain.usecase.GetReminderDisplayTextUseCase
 import com.feng.randomreminder.ui.components.AppButton
+import com.feng.randomreminder.ui.components.StatusBadge
+import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
 
@@ -181,27 +185,46 @@ private fun ReminderTaskCard(
     displayText: String,
     onClick: () -> Unit
 ) {
+    val isEnabled = reminder.rule.isEnabled
+    val textAlpha = if (isEnabled) 1f else 0.72f
     androidx.compose.material3.Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = AppRadius.current.largeShape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (isEnabled) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+            },
             contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
         Column(
             modifier = Modifier.padding(AppSpacing.current.large)
         ) {
-            Text(
-                text = reminder.title,
-                style = MaterialTheme.typography.titleMedium
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = reminder.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha)
+                )
+                if (!isEnabled) {
+                    StatusBadge(
+                        text = "已暂停",
+                        tone = StatusBadgeTone.Neutral
+                    )
+                }
+            }
             Text(
                 text = displayText,
                 modifier = Modifier.padding(top = AppSpacing.current.small),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
             )
         }
     }

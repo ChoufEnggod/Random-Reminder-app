@@ -49,5 +49,5 @@ class GetReminderDisplayTextUseCase {
         }
 
     private fun ReminderRule.statusText(): String =
-        if (isEnabled) "已启用" else "已停用"
+        if (isEnabled) "已启用" else "已暂停"
 }

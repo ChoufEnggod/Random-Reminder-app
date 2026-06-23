@@ -59,4 +59,8 @@ class ReminderRepository(
     suspend fun softDeleteReminder(id: String) {
         reminderDao.softDeleteById(id = id, deletedAt = clock())
     }
+
+    suspend fun updateEnabled(id: String, enabled: Boolean) {
+        reminderDao.updateEnabled(id = id, enabled = enabled, updatedAt = clock())
+    }
 }

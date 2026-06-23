@@ -27,4 +27,7 @@ interface ReminderDao {
 
     @Query("UPDATE reminders SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id AND deletedAt IS NULL")
     suspend fun softDeleteById(id: String, deletedAt: Long): Int
+
+    @Query("UPDATE reminders SET enabled = :enabled, updatedAt = :updatedAt WHERE id = :id AND deletedAt IS NULL")
+    suspend fun updateEnabled(id: String, enabled: Boolean, updatedAt: Long): Int
 }
