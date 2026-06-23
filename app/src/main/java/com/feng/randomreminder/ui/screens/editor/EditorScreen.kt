@@ -36,13 +36,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.feng.randomreminder.data.repository.ReminderRecord
 import com.feng.randomreminder.domain.model.RandomReminderRule
 import com.feng.randomreminder.domain.model.ReminderRule
+import com.feng.randomreminder.domain.model.ReminderType
 import com.feng.randomreminder.domain.model.RepeatRule
 import com.feng.randomreminder.domain.model.ScheduledReminderRule
 import com.feng.randomreminder.domain.model.TimeOfDay
 import com.feng.randomreminder.domain.rule.RandomReminderValidator
 import com.feng.randomreminder.domain.rule.RandomReminderValidationResult
+import com.feng.randomreminder.domain.usecase.GetReminderDisplayTextUseCase
 import com.feng.randomreminder.ui.components.AppButton
 import com.feng.randomreminder.ui.components.AppButtonVariant
 import com.feng.randomreminder.ui.components.AppCard
@@ -78,7 +81,11 @@ private data class ClockSelection(
 @Composable
 fun EditorScreen(
     modifier: Modifier = Modifier,
-    mode: ReminderEditorMode = ReminderEditorMode.Edit
+    mode: ReminderEditorMode = ReminderEditorMode.Edit,
+    initialReminder: ReminderRecord? = null,
+    onCreateReminder: suspend (content: String, rule: ReminderRule) -> Unit = { _, _ -> },
+    onUpdateReminder: suspend (id: String, content: String, rule: ReminderRule) -> Unit = { _, _, _ -> },
+    onSaveComplete: () -> Unit = {}
 ) {
     val title = when (mode) {
         ReminderEditorMode.Create -> "新建提醒"
@@ -88,25 +95,43 @@ fun EditorScreen(
         ReminderEditorMode.Create -> "保存"
         ReminderEditorMode.Edit -> "更新"
     }
-    val stateKey = mode.name
+    val stateKey = "${mode.name}-${initialReminder?.id.orEmpty()}"
+    val initialRule = initialReminder?.rule
     var selectedTypeName by rememberSaveable(stateKey, "selectedType") {
-        mutableStateOf(ReminderScheduleType.Timed.name)
+        mutableStateOf(
+            when (initialRule?.type) {
+                ReminderType.RANDOM -> ReminderScheduleType.Random.name
+                else -> ReminderScheduleType.Timed.name
+            }
+        )
     }
     val selectedType = ReminderScheduleType.valueOf(selectedTypeName)
     var reminderTitle by rememberSaveable(stateKey, "title") {
-        mutableStateOf(if (mode == ReminderEditorMode.Edit) "喝水提醒" else "")
+        mutableStateOf(initialReminder?.title.orEmpty())
     }
     var reminderContent by rememberSaveable(stateKey, "content") {
-        mutableStateOf(if (mode == ReminderEditorMode.Edit) "保持饮水节奏，避免久坐忘记补水。" else "")
+        mutableStateOf(initialReminder?.content.orEmpty())
     }
-    var repeatRule by rememberSaveable(stateKey, "repeatRule") { mutableStateOf("每天") }
+    var repeatRule by rememberSaveable(stateKey, "repeatRule") {
+        mutableStateOf(initialRule?.repeatRule?.toEditorDisplayText() ?: "每天")
+    }
     var showRepeatRuleDialog by rememberSaveable(stateKey, "repeatDialog") { mutableStateOf(false) }
-    var fixedTime by rememberSaveable(stateKey, "fixedTime") { mutableStateOf("09:00") }
-    var startTime by rememberSaveable(stateKey, "startTime") { mutableStateOf("09:00") }
-    var endTime by rememberSaveable(stateKey, "endTime") { mutableStateOf("18:00") }
+    var fixedTime by rememberSaveable(stateKey, "fixedTime") {
+        mutableStateOf((initialRule as? ScheduledReminderRule)?.triggerTime?.toDisplayText() ?: "09:00")
+    }
+    var startTime by rememberSaveable(stateKey, "startTime") {
+        mutableStateOf((initialRule as? RandomReminderRule)?.startTime?.toDisplayText() ?: "09:00")
+    }
+    var endTime by rememberSaveable(stateKey, "endTime") {
+        mutableStateOf((initialRule as? RandomReminderRule)?.endTime?.toDisplayText() ?: "18:00")
+    }
     var timeFieldName by rememberSaveable(stateKey, "timeField") { mutableStateOf<String?>(null) }
-    var randomCount by rememberSaveable(stateKey, "randomCount") { mutableStateOf("3") }
-    var minInterval by rememberSaveable(stateKey, "minInterval") { mutableStateOf("30") }
+    var randomCount by rememberSaveable(stateKey, "randomCount") {
+        mutableStateOf(((initialRule as? RandomReminderRule)?.triggerCount ?: 3).toString())
+    }
+    var minInterval by rememberSaveable(stateKey, "minInterval") {
+        mutableStateOf(((initialRule as? RandomReminderRule)?.minIntervalMinutes ?: 30).toString())
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message ->
@@ -239,7 +264,24 @@ fun EditorScreen(
 
                         AppButton(
                             onClick = {
-                                showMessage(validateForm().message)
+                                when (val result = validateForm()) {
+                                    is ReminderFormValidationResult.Invalid -> showMessage(result.message)
+                                    is ReminderFormValidationResult.Valid -> {
+                                        coroutineScope.launch {
+                                            if (mode == ReminderEditorMode.Create) {
+                                                onCreateReminder(reminderContent, result.rule)
+                                            } else {
+                                                val reminderId = initialReminder?.id
+                                                if (reminderId == null) {
+                                                    showMessage("未找到要更新的提醒。")
+                                                    return@launch
+                                                }
+                                                onUpdateReminder(reminderId, reminderContent, result.rule)
+                                            }
+                                            onSaveComplete()
+                                        }
+                                    }
+                                }
                             },
                             shape = AppRadius.current.pillShape,
                             modifier = Modifier.fillMaxWidth()
@@ -664,14 +706,19 @@ private fun validateReminderForm(
         )
     }
 
-    if (ruleResult is ReminderRuleBuildResult.Invalid) {
-        return ReminderFormValidationResult.Invalid(ruleResult.message)
+    val validRule = when (ruleResult) {
+        is ReminderRuleBuildResult.Invalid -> {
+            return ReminderFormValidationResult.Invalid(ruleResult.message)
+        }
+
+        is ReminderRuleBuildResult.Valid -> ruleResult.rule
     }
 
     return ReminderFormValidationResult.Valid(
+        rule = validRule,
         message = when (mode) {
-            ReminderEditorMode.Create -> "表单校验通过，等待接入保存功能。"
-            ReminderEditorMode.Edit -> "表单校验通过，等待接入更新功能。"
+            ReminderEditorMode.Create -> "保存成功。"
+            ReminderEditorMode.Edit -> "更新成功。"
         }
     )
 }
@@ -770,7 +817,11 @@ private fun ReminderEditorMode.formRuleId(): String =
 private sealed interface ReminderFormValidationResult {
     val message: String
 
-    data class Valid(override val message: String) : ReminderFormValidationResult
+    data class Valid(
+        val rule: ReminderRule,
+        override val message: String
+    ) : ReminderFormValidationResult
+
     data class Invalid(override val message: String) : ReminderFormValidationResult
 }
 
@@ -812,11 +863,87 @@ private fun Int.toClockPart(): String {
     return "%02d".format(this)
 }
 
+private fun RepeatRule.toEditorDisplayText(): String =
+    when (this) {
+        RepeatRule.Once -> "仅一次"
+        RepeatRule.Daily -> "每天"
+        is RepeatRule.Weekly -> when (daysOfWeek) {
+            setOf(1, 2, 3, 4, 5) -> "工作日"
+            setOf(6, 7) -> "周末"
+            else -> "每周"
+        }
+    }
+
 @Composable
 fun ReminderDetailScreen(
     modifier: Modifier = Modifier,
-    onOpenEditReminder: () -> Unit = {}
+    reminder: ReminderRecord? = null,
+    onOpenEditReminder: () -> Unit = {},
+    onDeleteReminder: suspend (String) -> Unit = {},
+    onDeleteComplete: () -> Unit = {}
 ) {
+    val displayTextUseCase = remember { GetReminderDisplayTextUseCase() }
+    val coroutineScope = rememberCoroutineScope()
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (reminder == null) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(AppSpacing.current.extraLarge),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.large)
+        ) {
+            Text(
+                text = "提醒详情",
+                style = MaterialTheme.typography.headlineMedium
+            )
+            AppCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AppRadius.current.largeShape
+            ) {
+                Text(
+                    text = "未找到这个提醒。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
+    }
+    val rule = reminder.rule
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            shape = AppRadius.current.extraLargeShape,
+            title = { Text(text = "删除提醒？") },
+            text = {
+                Text(
+                    text = "删除后，这条提醒将不再显示在提醒列表中。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        coroutineScope.launch {
+                            onDeleteReminder(reminder.id)
+                            onDeleteComplete()
+                        }
+                    }
+                ) {
+                    Text(text = "删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text(text = "取消")
+                }
+            }
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -836,13 +963,19 @@ fun ReminderDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
             ) {
                 Text(
-                    text = "喝水提醒",
+                    text = reminder.title,
                     style = MaterialTheme.typography.titleMedium
                 )
-                DetailRow(label = "内容", value = "保持饮水节奏，避免久坐忘记补水。")
-                DetailRow(label = "提醒类型", value = "随机提醒")
-                DetailRow(label = "重复规则", value = "每天")
-                DetailRow(label = "时间范围", value = "全天 · 5 次提醒")
+                DetailRow(label = "内容", value = reminder.content.ifBlank { "无" })
+                DetailRow(
+                    label = "提醒类型",
+                    value = when (rule.type) {
+                        ReminderType.SCHEDULED -> "定时提醒"
+                        ReminderType.RANDOM -> "随机提醒"
+                    }
+                )
+                DetailRow(label = "重复规则", value = rule.repeatRule.toEditorDisplayText())
+                DetailRow(label = "时间规则", value = displayTextUseCase(rule))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -854,8 +987,8 @@ fun ReminderDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     StatusBadge(
-                        text = "启用中",
-                        tone = StatusBadgeTone.Success
+                        text = if (rule.isEnabled) "启用中" else "已停用",
+                        tone = if (rule.isEnabled) StatusBadgeTone.Success else StatusBadgeTone.Neutral
                     )
                 }
                 AppButton(
@@ -874,12 +1007,12 @@ fun ReminderDetailScreen(
                     Text(text = "暂停")
                 }
                 AppButton(
-                    onClick = {},
+                    onClick = { showDeleteDialog = true },
                     shape = AppRadius.current.pillShape,
                     variant = AppButtonVariant.Ghost,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "删除")
+                    Text(text = "删除提醒")
                 }
             }
         }
