@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import com.feng.randomreminder.ui.theme.AppColors
 import com.feng.randomreminder.ui.theme.AppRadius
@@ -61,7 +62,11 @@ private data class BadgeColors(
 @Composable
 private fun badgeColors(tone: StatusBadgeTone): BadgeColors {
     val colorScheme = MaterialTheme.colorScheme
-    val appColors = AppColors.light
+    val appColors = if (colorScheme.background.luminance() < 0.5f) {
+        AppColors.dark
+    } else {
+        AppColors.light
+    }
 
     return when (tone) {
         StatusBadgeTone.Neutral -> BadgeColors(
@@ -72,6 +77,6 @@ private fun badgeColors(tone: StatusBadgeTone): BadgeColors {
         StatusBadgeTone.Info -> BadgeColors(appColors.info, appColors.onInfo)
         StatusBadgeTone.Success -> BadgeColors(appColors.success, appColors.onSuccess)
         StatusBadgeTone.Warning -> BadgeColors(appColors.warning, appColors.onWarning)
-        StatusBadgeTone.Error -> BadgeColors(colorScheme.error, colorScheme.onError)
+        StatusBadgeTone.Error -> BadgeColors(appColors.error, appColors.onError)
     }
 }

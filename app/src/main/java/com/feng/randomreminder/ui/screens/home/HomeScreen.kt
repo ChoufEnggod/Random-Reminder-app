@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.feng.randomreminder.ui.components.AppButton
+import com.feng.randomreminder.ui.components.SegmentedProgressBar
 import com.feng.randomreminder.ui.components.StatusBadge
 import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppRadius
@@ -28,18 +29,23 @@ fun HomeScreen(
 ) {
     val todayItems = remember {
         listOf(
-            TodayReminderItem("stand", "站立休息", "上午 · 2 次提醒", "待处理", StatusBadgeTone.Warning),
-            TodayReminderItem("water", "喝水提醒", "全天 · 5 次提醒", "待处理", StatusBadgeTone.Warning),
-            TodayReminderItem("focus", "专注时间", "下午 · 1 次提醒", "已完成", StatusBadgeTone.Success),
-            TodayReminderItem("stretch", "拉伸放松", "晚上 · 1 次提醒", "已跳过", StatusBadgeTone.Neutral),
-            TodayReminderItem("review", "回顾计划", "晚上 · 1 次提醒", "已错过", StatusBadgeTone.Error)
+            TodayReminderItem("stand", "站立休息", "上午 · 2 次提醒 · 随机", "待处理", StatusBadgeTone.Warning, 1, 2),
+            TodayReminderItem("water", "喝水提醒", "全天 · 5 次提醒 · 随机", "待处理", StatusBadgeTone.Warning, 2, 5),
+            TodayReminderItem("focus", "专注时间", "每天 · 15:30", "已完成", StatusBadgeTone.Success),
+            TodayReminderItem("stretch", "拉伸放松", "周末 · 20:00", "已跳过", StatusBadgeTone.Neutral),
+            TodayReminderItem("review", "回顾计划", "每天 · 21:30", "已错过", StatusBadgeTone.Error)
         )
     }
+    val pendingItems = remember(todayItems) {
+        todayItems.filter { it.tone == StatusBadgeTone.Warning }
+    }
+    val otherItems = remember(todayItems) {
+        todayItems.filterNot { it.tone == StatusBadgeTone.Warning }
+    }
     val screenPadding = AppSpacing.current.extraLarge
-    val itemSpacing = AppSpacing.current.medium
-    val cardPadding = AppSpacing.current.large
+    val itemSpacing = AppSpacing.current.small
     val contentSpacing = AppSpacing.current.extraSmall
-    val cardShape = AppRadius.current.largeShape
+    val cardShape = AppRadius.current.extraLargeShape
 
     LazyColumn(
         modifier = modifier
@@ -63,45 +69,153 @@ fun HomeScreen(
             }
         }
 
-        itemsIndexed(
-            items = todayItems,
-            key = { _, item -> item.id }
-        ) { _, item ->
+        item(key = "summary") {
             androidx.compose.material3.Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = AppSpacing.current.extraSmall),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     contentColor = MaterialTheme.colorScheme.onSurface
                 )
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(cardPadding),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(AppSpacing.current.large),
+                    verticalArrangement = Arrangement.spacedBy(contentSpacing)
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(contentSpacing)
-                    ) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = item.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    StatusBadge(
-                        text = item.status,
-                        tone = item.tone
+                    Text(
+                        text = "今日进度",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "已完成 1 / 共 5",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "还有 2 件待处理",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
+
+        item(key = "pending-title") {
+            SectionLabel(text = "待处理")
+        }
+
+        itemsIndexed(
+            items = pendingItems,
+            key = { _, item -> item.id }
+        ) { _, item ->
+            TodayReminderCard(item = item)
+        }
+
+        item(key = "other-title") {
+            SectionLabel(
+                text = "其他",
+                modifier = Modifier.padding(top = AppSpacing.current.small)
+            )
+        }
+
+        itemsIndexed(
+            items = otherItems,
+            key = { _, item -> item.id }
+        ) { _, item ->
+            TodayReminderCard(item = item)
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text,
+        modifier = modifier.padding(top = AppSpacing.current.small),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun TodayReminderCard(
+    item: TodayReminderItem
+) {
+    androidx.compose.material3.Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppRadius.current.extraLargeShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = AppSpacing.current.medium,
+                    vertical = AppSpacing.current.medium
+                ),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.current.extraSmall)
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = item.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusBadge(
+                    text = item.status,
+                    tone = item.tone
+                )
+            }
+
+            if (item.remindedCount != null && item.totalCount != null && item.totalCount > 1) {
+                RandomReminderProgress(
+                    remindedCount = item.remindedCount,
+                    totalCount = item.totalCount
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RandomReminderProgress(
+    remindedCount: Int,
+    totalCount: Int
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.extraSmall)
+    ) {
+        Text(
+            text = "已提醒 $remindedCount/$totalCount",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SegmentedProgressBar(
+            completedCount = remindedCount,
+            totalCount = totalCount
+        )
     }
 }
 
@@ -173,7 +287,9 @@ private data class TodayReminderItem(
     val title: String,
     val summary: String,
     val status: String,
-    val tone: StatusBadgeTone
+    val tone: StatusBadgeTone,
+    val remindedCount: Int? = null,
+    val totalCount: Int? = null
 )
 
 private data class ReminderRuleItem(
