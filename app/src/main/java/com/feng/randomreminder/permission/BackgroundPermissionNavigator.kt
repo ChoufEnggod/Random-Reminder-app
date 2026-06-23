@@ -15,6 +15,34 @@ object BackgroundPermissionNavigator {
         return intents.any { context.tryStartActivity(it) }
     }
 
+    fun openAutoStart(context: Context): Boolean {
+        val packageName = context.packageName
+        val packageLabel = context.applicationInfo.loadLabel(context.packageManager).toString()
+        val intents = buildAutoStartIntents(packageName, packageLabel) + listOf(
+            appDetailsIntent(packageName),
+            Intent(Settings.ACTION_APPLICATION_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        return intents.any { context.tryStartActivity(it) }
+    }
+
+    private fun buildAutoStartIntents(
+        packageName: String,
+        packageLabel: String
+    ): List<Intent> {
+        val deviceName = "${Build.MANUFACTURER.orEmpty()} ${Build.BRAND.orEmpty()}".lowercase()
+        return when {
+            deviceName.hasAny("vivo", "iqoo") -> listOf(
+                componentIntent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+                componentIntent("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")
+            )
+            deviceName.hasAny("oppo", "oneplus", "realme") -> oppoIntents()
+            deviceName.hasAny("xiaomi", "redmi", "poco") -> xiaomiIntents(packageName, packageLabel)
+            deviceName.hasAny("huawei", "honor") -> huaweiIntents()
+            else -> emptyList()
+        }
+    }
+
     private fun buildVendorIntents(
         packageName: String,
         packageLabel: String

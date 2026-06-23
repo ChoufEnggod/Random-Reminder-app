@@ -110,7 +110,8 @@ fun PermissionInfoScreen(
     onRequestNotificationPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
-    onOpenBackgroundRunSettings: () -> Unit = {}
+    onOpenBackgroundRunSettings: () -> Unit = {},
+    onOpenAutoStartSettings: () -> Unit = {}
 ) {
     val state = permissionState
     val notificationReady = state?.let {
@@ -143,7 +144,7 @@ fun PermissionInfoScreen(
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "为了让提醒准时出现，请开启通知权限、精确闹钟，并检查后台耗电设置。",
+                    text = "为了让提醒准时出现，请开启通知权限、精确闹钟，并检查后台耗电和自启动设置。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -167,9 +168,14 @@ fun PermissionInfoScreen(
                     statusText = "需要手动确认",
                     tone = StatusBadgeTone.Neutral
                 )
+                PermissionStatusRow(
+                    label = "自启动 / 开机启动",
+                    statusText = "建议允许",
+                    tone = StatusBadgeTone.Neutral
+                )
                 if (state?.isReady == true) {
                     Text(
-                        text = "提醒权限已准备好",
+                        text = "基础权限已开启，建议确认后台耗电和自启动。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -203,6 +209,14 @@ fun PermissionInfoScreen(
                 ) {
                     Text(text = "去检查后台耗电")
                 }
+                AppButton(
+                    onClick = onOpenAutoStartSettings,
+                    variant = AppButtonVariant.Outline,
+                    shape = AppRadius.current.pillShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "去检查自启动")
+                }
                 Text(
                     text = "点击后会尽量打开相关设置页，不同手机可能仍需按路径手动查找。",
                     style = MaterialTheme.typography.bodySmall,
@@ -223,12 +237,22 @@ fun PermissionInfoScreen(
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "不同品牌名称可能略有差异。vivo / iQOO 可按这个路径检查：\n系统设置 → 电池 → 后台耗电管理 → 提醒 → 允许后台耗电",
+                    text = "不同品牌名称可能略有差异。vivo / iQOO 可按这些路径检查：\n系统设置 → 电池 → 后台耗电管理 → 提醒 → 允许后台耗电\n系统设置 → 应用与权限 → 权限管理 → 自启动 → 提醒 → 允许",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "也可以查找类似路径：\n系统设置 → 电池 → 后台耗电管理 / 应用耗电管理 → 提醒 → 允许后台耗电或不限制",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "如果重启手机后没有提醒，请确认已允许本 App 自启动。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "其他手机可在系统设置中搜索“自启动”或“开机启动”。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

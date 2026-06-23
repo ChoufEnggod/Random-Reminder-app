@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
                     onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
                     onOpenExactAlarmSettings = ::openExactAlarmSettings,
                     onOpenNotificationSettings = ::openNotificationSettings,
-                    onOpenBackgroundRunSettings = ::openBackgroundRunSettings
+                    onOpenBackgroundRunSettings = ::openBackgroundRunSettings,
+                    onOpenAutoStartSettings = ::openAutoStartSettings
                 )
             }
         }
@@ -154,6 +155,17 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(
                 this,
                 "请手动进入系统设置 → 电池 → 后台耗电管理，找到提醒，并选择允许后台耗电。",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun openAutoStartSettings() {
+        val opened = BackgroundPermissionNavigator.openAutoStart(this)
+        if (!opened) {
+            Toast.makeText(
+                this,
+                "请在系统设置中搜索“自启动”或“开机启动”，找到提醒并选择允许。",
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -251,7 +263,8 @@ fun RandomReminderApp(
     onRequestNotificationPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
-    onOpenBackgroundRunSettings: () -> Unit = {}
+    onOpenBackgroundRunSettings: () -> Unit = {},
+    onOpenAutoStartSettings: () -> Unit = {}
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -263,7 +276,8 @@ fun RandomReminderApp(
             onRequestNotificationPermission = onRequestNotificationPermission,
             onOpenExactAlarmSettings = onOpenExactAlarmSettings,
             onOpenNotificationSettings = onOpenNotificationSettings,
-            onOpenBackgroundRunSettings = onOpenBackgroundRunSettings
+            onOpenBackgroundRunSettings = onOpenBackgroundRunSettings,
+            onOpenAutoStartSettings = onOpenAutoStartSettings
         )
     }
 }

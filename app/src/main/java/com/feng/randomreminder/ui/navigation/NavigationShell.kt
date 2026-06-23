@@ -72,6 +72,9 @@ import com.feng.randomreminder.notification.ReminderPermissionState
 import com.feng.randomreminder.notification.ReminderScheduleResult
 import com.feng.randomreminder.notification.AndroidReminderSnoozeScheduler
 import com.feng.randomreminder.notification.SnoozeAlarmReconciler
+import com.feng.randomreminder.permission.FirstLaunchPermissionGuidanceAction
+import com.feng.randomreminder.permission.FirstLaunchPermissionGuidanceStore
+import com.feng.randomreminder.permission.handleFirstLaunchPermissionGuidanceAction
 import com.feng.randomreminder.ui.animation.AppMotion
 import com.feng.randomreminder.ui.screens.appearance.AppearanceScreen
 import com.feng.randomreminder.ui.screens.appearance.CustomColorScreen
@@ -134,7 +137,8 @@ fun NavigationShell(
     onRequestNotificationPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
-    onOpenBackgroundRunSettings: () -> Unit = {}
+    onOpenBackgroundRunSettings: () -> Unit = {},
+    onOpenAutoStartSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val database = remember(context) {
@@ -167,6 +171,9 @@ fun NavigationShell(
             snoozeScheduler = AndroidReminderSnoozeScheduler(context.applicationContext)
         )
     }
+    val firstLaunchGuidanceStore = remember(context) {
+        FirstLaunchPermissionGuidanceStore(context)
+    }
     val reminders by reminderRepository.observeReminders().collectAsState(initial = emptyList())
     val notificationLogs by notificationLogRepository.observeLogs().collectAsState(initial = emptyList())
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -197,7 +204,9 @@ fun NavigationShell(
     val coroutineScope = rememberCoroutineScope()
     val secondaryBackStack = remember { mutableStateListOf<SecondaryDestination>() }
     var displayedSecondary by remember { mutableStateOf<SecondaryDestination?>(null) }
-    var permissionGuideDismissedThisLaunch by remember { mutableStateOf(false) }
+    var showFirstLaunchPermissionGuide by remember {
+        mutableStateOf(firstLaunchGuidanceStore.shouldShow())
+    }
     var saveFeedbackMessage by remember { mutableStateOf<String?>(null) }
     val currentSecondary = secondaryBackStack.lastOrNull()
     val selectedMainPage by remember {
@@ -316,22 +325,25 @@ fun NavigationShell(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (
-            permissionState != null &&
-            !permissionState.isReady &&
-            !permissionGuideDismissedThisLaunch
-        ) {
+        if (showFirstLaunchPermissionGuide) {
             ReminderPermissionGuideDialog(
-                permissionState = permissionState,
-                onDismiss = { permissionGuideDismissedThisLaunch = true },
+                onDismiss = {
+                    handleFirstLaunchPermissionGuidanceAction(
+                        action = FirstLaunchPermissionGuidanceAction.Dismiss,
+                        markShown = firstLaunchGuidanceStore::markShown,
+                        openPermissionInfo = {}
+                    )
+                    showFirstLaunchPermissionGuide = false
+                },
                 onOpen = {
-                    if (permissionState.needsNotificationPermission) {
-                        onRequestNotificationPermission()
-                    } else if (permissionState.needsExactAlarmPermission) {
-                        onOpenExactAlarmSettings()
-                    } else {
-                        safeNavigate(SecondaryDestination.PermissionInfo)
-                    }
+                    handleFirstLaunchPermissionGuidanceAction(
+                        action = FirstLaunchPermissionGuidanceAction.OpenPermissionInfo,
+                        markShown = firstLaunchGuidanceStore::markShown,
+                        openPermissionInfo = {
+                            safeNavigate(SecondaryDestination.PermissionInfo)
+                        }
+                    )
+                    showFirstLaunchPermissionGuide = false
                 }
             )
         }
@@ -469,6 +481,7 @@ fun NavigationShell(
                         onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                         onOpenNotificationSettings = onOpenNotificationSettings,
                         onOpenBackgroundRunSettings = onOpenBackgroundRunSettings,
+                        onOpenAutoStartSettings = onOpenAutoStartSettings,
                         showSaveFeedback = { scheduleResult, savedRule, forcePaused ->
                             val message = scheduleResult.toSaveFeedbackMessage(
                                 permissionState = permissionState,
@@ -476,9 +489,6 @@ fun NavigationShell(
                                 forcePaused = forcePaused
                             )
                             saveFeedbackMessage = message
-                            if (permissionState?.isReady == false) {
-                                permissionGuideDismissedThisLaunch = false
-                            }
                         }
                     )
                 }
@@ -626,40 +636,32 @@ private fun Int.toWeekdayText(): String =
 
 @Composable
 private fun ReminderPermissionGuideDialog(
-    permissionState: ReminderPermissionState,
     onDismiss: () -> Unit,
     onOpen: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = AppRadius.current.extraLargeShape,
-        title = { Text(text = "开启提醒权限") },
+        title = { Text(text = "让提醒更准时") },
         text = {
             androidx.compose.foundation.layout.Column(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
             ) {
                 Text(
-                    text = "为了让提醒在锁屏和后台也能准时出现，建议开启通知权限、精确闹钟，并检查后台耗电设置。",
+                    text = "为了让提醒在锁屏、清理后台或重启手机后仍能准时出现，建议开启通知权限、精确闹钟、后台耗电和自启动。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                PermissionStatusLine(
-                    label = "通知权限",
-                    enabled = permissionState.notificationPermissionGranted && permissionState.reminderChannelEnabled
-                )
-                PermissionStatusLine(
-                    label = "精确闹钟",
-                    enabled = permissionState.exactAlarmGranted
-                )
-                PermissionStatusLine(
-                    label = "后台耗电",
-                    statusText = "建议检查"
+                Text(
+                    text = "其中后台耗电和自启动需要在系统设置中手动确认，不同手机的名称可能略有差异。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = onOpen) {
-                Text(text = "去开启")
+                Text(text = "去完善设置")
             }
         },
         dismissButton = {
@@ -828,6 +830,7 @@ private fun SecondaryDestinationContent(
     onOpenExactAlarmSettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenBackgroundRunSettings: () -> Unit,
+    onOpenAutoStartSettings: () -> Unit,
     showSaveFeedback: (ReminderScheduleResult?, ReminderRule?, Boolean) -> Unit
 ) {
     when (destination) {
@@ -893,7 +896,8 @@ private fun SecondaryDestinationContent(
             onRequestNotificationPermission = onRequestNotificationPermission,
             onOpenExactAlarmSettings = onOpenExactAlarmSettings,
             onOpenNotificationSettings = onOpenNotificationSettings,
-            onOpenBackgroundRunSettings = onOpenBackgroundRunSettings
+            onOpenBackgroundRunSettings = onOpenBackgroundRunSettings,
+            onOpenAutoStartSettings = onOpenAutoStartSettings
         )
         SecondaryDestination.AboutApp -> AboutAppScreen()
     }
