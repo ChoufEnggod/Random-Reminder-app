@@ -1,5 +1,43 @@
 # Development Log
 
+## Commit: 50666a4
+- Message: fix: record missed reminder history
+- 子项目/阶段: Missed History 子项目
+- 根因: 过期且未触发的 pending 任务原先没有历史记录，重新进入 App 后既无法解释本次提醒结果，也可能继续残留在今日页。
+- 主要内容: 新增 MissedReminderReconciler；为 NotificationLog 增加 missed action 写入能力；若过期 pending plan 没有 triggered / completed / skipped / snoozed / missed 记录，则幂等写入“已错过”并将计划移出今日待处理状态；历史页显示原定时间和“已错过”；在 Boot reconcile 与进入今日页时执行扫描。
+- 主要文件: NotificationLogDao.kt、NotificationLogRepository.kt、MissedReminderReconciler.kt、AlarmReconcileCoordinator.kt、ReminderBootReceiver.kt、NavigationShell.kt、HistoryScreen.kt 及对应 Repository、History、TodayPlan 测试。
+- 测试状态: `.\gradlew.bat testDebugUnitTest` BUILD SUCCESSFUL；`.\gradlew.bat :app:compileDebugKotlin` BUILD SUCCESSFUL；该组暂存内容另行编译通过。
+- 真机测试结果: 制造错过提醒后重新打开 App，历史页显示“已错过”；同一任务不会重复写入；今日页不再显示已错过任务。
+- 当前 git status: 功能提交后 clean。
+- 备注: 没有修改 NotificationLog 表结构，没有新增 Room migration，不新建 ReminderPlan，不修改 ReminderPlan 生成逻辑或 randomCount。
+
+## Commit: 51d1e25
+- Message: feat: add first launch permission guidance
+- 子项目/阶段: Permission UI / First Launch Guidance 子项目
+- 根因: vivo / iQOO 等设备需要用户允许自启动，才能提高清后台和重启后的提醒可靠性；首次使用时缺少集中且不会反复打扰的设置引导。
+- 主要内容: 新增 FirstLaunchPermissionGuidance；首次启动显示“让提醒更准时”弹窗；“去完善设置”进入权限说明页，“稍后再说”关闭并记录已展示；权限页新增“自启动 / 开机启动”说明、厂商路径和设置跳转；vivo / iQOO 路径为“系统设置 → 应用与权限 → 权限管理 → 自启动 → 提醒 → 允许”；跳转失败时回退到通用设置并显示手动提示。
+- 主要文件: MainActivity.kt、BackgroundPermissionNavigator.kt、FirstLaunchPermissionGuidance.kt、NavigationShell.kt、SettingsScreen.kt、FirstLaunchPermissionGuidanceTest.kt。
+- 测试状态: `.\gradlew.bat testDebugUnitTest` BUILD SUCCESSFUL；`.\gradlew.bat :app:compileDebugKotlin` BUILD SUCCESSFUL；该组暂存内容另行编译通过。
+- 真机测试结果: 首次弹窗、进入权限页、稍后关闭且不重复展示、自启动说明和跳转均通过；开启自启动后清后台提醒正常。
+- 当前 git status: 功能提交后 clean。
+- 备注: 厂商自启动与后台耗电无法像通知权限一样稳定检测，只能引导用户手动确认；强行停止 App 后，普通 App 无法 100% 保证后台触发；没有改 App 名称、桌面图标或通知投递主链路。
+
+## Commit: 867a7b0
+- Message: fix: restore reminder alarms after boot
+- 子项目/阶段: Boot / Alarm Reconcile 子项目
+- 根因: 设备重启会清空 AlarmManager 注册项，已有 ReminderPlan 和 active snooze 数据不会自动恢复为系统闹钟。
+- 主要内容: Manifest 增加 RECEIVE_BOOT_COMPLETED 与 ReminderBootReceiver；BOOT_COMPLETED、MY_PACKAGE_REPLACED、USER_UNLOCKED 统一进入 AlarmReconcileCoordinator；补注册今天未来 pending plan 和 active snooze；增加 PendingPlanAlarmReconciler、Boot / reconcile 诊断日志及 ReminderAlarmReceiver 顶层异常日志；保持计划状态和随机次数不变。
+- 主要文件: AndroidManifest.xml、AlarmReconcileCoordinator.kt、PendingPlanAlarmReconciler.kt、ReminderAlarmReceiver.kt、ReminderBootReceiver.kt、ReminderScheduleDiagnostics.kt、AlarmReconcileCoordinatorTest.kt、PendingPlanAlarmReconcilerTest.kt。
+- 测试状态: `.\gradlew.bat testDebugUnitTest` BUILD SUCCESSFUL；`.\gradlew.bat :app:compileDebugKotlin` BUILD SUCCESSFUL；该组暂存内容另行编译通过。
+- 真机测试结果: 开启自启动后，清后台到点提醒正常；设备重启且不打开 App 时，到点提醒正常。
+- 当前 git status: 功能提交后 clean。
+- 备注: 没有新增 Room migration，没有修改 NotificationLog 表结构，没有修改 ReminderPlan 生成逻辑或 randomCount 去重逻辑。
+
+## V1.0 Reliability 收尾说明
+- 本阶段没有改 App 名称或桌面图标，没有做历史统计图、云同步，也没有恢复 mock 假数据。
+- 提交前完整测试与编译均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 8.5.2 对 compileSdk 35 的兼容性警告。
+- 未执行 push。
+
 ## Commit: a224a95
 - Message: fix: reconcile snoozed reminder alarms
 - 子项目/阶段: Notification / Snooze Reconcile 子项目
