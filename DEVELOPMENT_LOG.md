@@ -1,5 +1,48 @@
 # Development Log
 
+## Commit: 10b6361
+- Message: docs: update todo for history statistics
+- 子项目/阶段: 文档 / TODO
+- 主要内容: 记录历史统计视图后续规划，包括按时间横向滑动、按任务显示完成条形图、点击任务显示执行详情。
+- 主要文件:
+  - TODO.md
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 当前作用是记录后续版本规划，不作为当前保存功能前置任务；未接入真实历史统计图功能。
+
+## Commit: 04bb5ec
+- Message: feat: refine history screen prototype
+- 子项目/阶段: UI 项目 / History 与 Navigation 原型增强
+- 主要内容: 历史页增加记录 / 统计切换；历史记录按日期分组；历史详情根据 historyId 显示对应 mock 数据；替换原固定占位详情；底部导航增加简约图标。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/ui/navigation/NavigationShell.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/history/HistoryScreen.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 当前作用是增强 History / Navigation UI 原型；仍然只使用 UI mock 数据，未接入真实数据库或历史统计图真实功能。
+
+## Commit: e83d8ff
+- Message: feat: connect editor validation to domain rules
+- 子项目/阶段: Reminder Editor 表单 / Domain 校验接入
+- 主要内容: 新建提醒和编辑提醒保存前接入 Domain 校验；定时 / 随机规则由表单构建为 Domain 模型；随机提醒非法范围、次数、最小间隔等错误由 Domain 返回；Domain 校验失败时不进入保存流程。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/ui/screens/editor/EditorScreen.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 当前作用是把表单校验统一到 Domain 规则；仍然不接入 Room，不做真实保存。
+
+## Commit: 77a811c
+- Message: fix: refine random reminder time range rules
+- 子项目/阶段: Domain 规则 / 随机提醒时间范围边界修正
+- 主要内容: 随机提醒结束时间不再作为可触发时间；随机生成结果满足 start <= time < end；RangeTooShort 携带最大可生成次数；更新对应单元测试。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/domain/rule/RandomReminderValidator.kt
+  - app/src/main/java/com/feng/randomreminder/domain/rule/RandomScheduleGenerator.kt
+  - app/src/test/java/com/feng/randomreminder/domain/rule/RandomScheduleGeneratorTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 当前作用是修正随机提醒生成和校验的边界语义；未接入 Data、Room、AlarmManager、通知权限或保存功能。
+
 ## Commit: 34daba8
 - Message: feat: refine today overview visuals
 - 子项目/阶段: UI 项目 / 今日页视觉优化
