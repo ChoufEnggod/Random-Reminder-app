@@ -27,10 +27,13 @@ interface ReminderPlanDao {
 
     @Query(
         """
-        SELECT * FROM reminder_plans
-        WHERE planDate = :planDate
-        AND status = :pendingStatus
-        AND triggerAtMillis > :nowMillis
+        SELECT reminder_plans.* FROM reminder_plans
+        INNER JOIN reminders ON reminders.id = reminder_plans.reminderId
+        WHERE reminder_plans.planDate = :planDate
+        AND reminder_plans.status = :pendingStatus
+        AND reminder_plans.triggerAtMillis > :nowMillis
+        AND reminders.enabled = 1
+        AND reminders.deletedAt IS NULL
         ORDER BY triggerAtMillis ASC
         """
     )
@@ -39,6 +42,79 @@ interface ReminderPlanDao {
         pendingStatus: String,
         nowMillis: Long
     ): Flow<List<ReminderPlanEntity>>
+
+    @Query(
+        """
+        SELECT * FROM reminder_plans
+        WHERE id = :id
+        LIMIT 1
+        """
+    )
+    suspend fun getById(id: String): ReminderPlanEntity?
+
+    @Query(
+        """
+        SELECT * FROM reminder_plans
+        WHERE planDate = :planDate
+        AND status = :pendingStatus
+        AND triggerAtMillis > :nowMillis
+        ORDER BY triggerAtMillis ASC
+        """
+    )
+    suspend fun getPendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity>
+
+    @Query(
+        """
+        SELECT reminder_plans.* FROM reminder_plans
+        INNER JOIN reminders ON reminders.id = reminder_plans.reminderId
+        WHERE reminder_plans.planDate = :planDate
+        AND reminder_plans.status = :pendingStatus
+        AND reminder_plans.triggerAtMillis > :nowMillis
+        AND reminders.enabled = 1
+        AND reminders.deletedAt IS NULL
+        ORDER BY reminder_plans.triggerAtMillis ASC
+        """
+    )
+    suspend fun getSchedulablePendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity>
+
+    @Query(
+        """
+        SELECT reminder_plans.* FROM reminder_plans
+        INNER JOIN reminders ON reminders.id = reminder_plans.reminderId
+        WHERE reminder_plans.status = :pendingStatus
+        AND reminder_plans.triggerAtMillis > :nowMillis
+        AND reminders.enabled = 1
+        AND reminders.deletedAt IS NULL
+        ORDER BY reminder_plans.triggerAtMillis ASC
+        """
+    )
+    suspend fun getSchedulablePendingPlansAfter(
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity>
+
+    @Query(
+        """
+        SELECT * FROM reminder_plans
+        WHERE reminderId = :reminderId
+        AND status = :pendingStatus
+        AND triggerAtMillis > :nowMillis
+        ORDER BY triggerAtMillis ASC
+        """
+    )
+    suspend fun getFuturePendingPlansForReminder(
+        reminderId: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity>
 
     @Query(
         """
@@ -60,16 +136,43 @@ interface ReminderPlanDao {
         UPDATE reminder_plans
         SET status = :canceledStatus, updatedAt = :updatedAt
         WHERE reminderId = :reminderId
-        AND triggerAtMillis > :nowMillis
         AND status = :pendingStatus
         """
     )
-    suspend fun cancelFuturePendingPlansForReminder(
+    suspend fun cancelPendingPlansForReminder(
         reminderId: String,
-        nowMillis: Long,
         updatedAt: Long,
         pendingStatus: String,
         canceledStatus: String
+    ): Int
+
+    @Query(
+        """
+        UPDATE reminder_plans
+        SET status = :canceledStatus, updatedAt = :updatedAt
+        WHERE reminderId = :reminderId
+        AND planDate = :planDate
+        AND status != :canceledStatus
+        """
+    )
+    suspend fun cancelActivePlansForReminderDate(
+        reminderId: String,
+        planDate: String,
+        updatedAt: Long,
+        canceledStatus: String
+    ): Int
+
+    @Query(
+        """
+        UPDATE reminder_plans
+        SET status = :status, updatedAt = :updatedAt
+        WHERE id = :id
+        """
+    )
+    suspend fun markPlanStatus(
+        id: String,
+        status: String,
+        updatedAt: Long
     ): Int
 }
 

@@ -13,9 +13,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,12 +25,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -58,8 +62,11 @@ import com.feng.randomreminder.data.repository.ReminderPlanRecord
 import com.feng.randomreminder.data.repository.ReminderPlanRepository
 import com.feng.randomreminder.data.repository.ReminderRecord
 import com.feng.randomreminder.data.repository.ReminderRepository
+import com.feng.randomreminder.domain.model.ReminderRule
 import com.feng.randomreminder.domain.model.ReminderType
 import com.feng.randomreminder.domain.model.RepeatRule
+import com.feng.randomreminder.notification.ReminderPermissionState
+import com.feng.randomreminder.notification.ReminderScheduleResult
 import com.feng.randomreminder.ui.animation.AppMotion
 import com.feng.randomreminder.ui.screens.appearance.AppearanceScreen
 import com.feng.randomreminder.ui.screens.appearance.CustomColorScreen
@@ -116,16 +123,26 @@ private data class MainPagerPage(
 @OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
 @Composable
 fun NavigationShell(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialReminderDetailId: String? = null,
+    permissionState: ReminderPermissionState? = null,
+    onRequestNotificationPermission: () -> Unit = {},
+    onOpenExactAlarmSettings: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onOpenBackgroundRunSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val database = remember(context) {
         AppDatabase.getInstance(context)
     }
     val reminderRepository = remember(context) {
+        val scheduler = com.feng.randomreminder.notification.ReminderScheduler(
+            alarmBackend = com.feng.randomreminder.notification.AndroidReminderAlarmBackend(context.applicationContext)
+        )
         ReminderRepository(
             reminderDao = database.reminderDao(),
-            reminderPlanDao = database.reminderPlanDao()
+            reminderPlanDao = database.reminderPlanDao(),
+            reminderScheduler = scheduler
         )
     }
     val reminderPlanRepository = remember(context) {
@@ -161,6 +178,8 @@ fun NavigationShell(
     val coroutineScope = rememberCoroutineScope()
     val secondaryBackStack = remember { mutableStateListOf<SecondaryDestination>() }
     var displayedSecondary by remember { mutableStateOf<SecondaryDestination?>(null) }
+    var permissionGuideDismissedThisLaunch by remember { mutableStateOf(false) }
+    var saveFeedbackMessage by remember { mutableStateOf<String?>(null) }
     val currentSecondary = secondaryBackStack.lastOrNull()
     val selectedMainPage by remember {
         derivedStateOf { pagerState.currentPage }
@@ -242,6 +261,13 @@ fun NavigationShell(
         }
     }
 
+    LaunchedEffect(initialReminderDetailId) {
+        val reminderId = initialReminderDetailId?.takeIf { it.isNotBlank() }
+        if (reminderId != null) {
+            safeNavigate(SecondaryDestination.ReminderDetail(reminderId))
+        }
+    }
+
     LaunchedEffect(reminders) {
         reminderPlanRepository.generatePlansForDate(LocalDate.now())
     }
@@ -253,11 +279,38 @@ fun NavigationShell(
         }
     }
 
+    LaunchedEffect(saveFeedbackMessage) {
+        if (saveFeedbackMessage != null) {
+            delay(3_500)
+            saveFeedbackMessage = null
+        }
+    }
+
     BackHandler(enabled = currentSecondary != null) {
         popSecondary()
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        if (
+            permissionState != null &&
+            !permissionState.isReady &&
+            !permissionGuideDismissedThisLaunch
+        ) {
+            ReminderPermissionGuideDialog(
+                permissionState = permissionState,
+                onDismiss = { permissionGuideDismissedThisLaunch = true },
+                onOpen = {
+                    if (permissionState.needsNotificationPermission) {
+                        onRequestNotificationPermission()
+                    } else if (permissionState.needsExactAlarmPermission) {
+                        onOpenExactAlarmSettings()
+                    } else {
+                        safeNavigate(SecondaryDestination.PermissionInfo)
+                    }
+                }
+            )
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -284,6 +337,7 @@ fun NavigationShell(
 
                     AppDestination.Reminders -> RemindersScreen(
                         reminders = reminders,
+                        nowMillis = nowMillis,
                         onCreateReminder = { safeNavigate(SecondaryDestination.CreateReminder) },
                         onOpenReminderDetail = { id ->
                             safeNavigate(SecondaryDestination.ReminderDetail(id))
@@ -383,10 +437,42 @@ fun NavigationShell(
                         reminders = reminders,
                         reminderRepository = reminderRepository,
                         popSecondary = popSecondary,
-                        safeNavigate = safeNavigate
+                        safeNavigate = safeNavigate,
+                        permissionState = permissionState,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                        onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                        onOpenNotificationSettings = onOpenNotificationSettings,
+                        onOpenBackgroundRunSettings = onOpenBackgroundRunSettings,
+                        showSaveFeedback = { scheduleResult, savedRule, forcePaused ->
+                            val message = scheduleResult.toSaveFeedbackMessage(
+                                permissionState = permissionState,
+                                savedRule = savedRule,
+                                forcePaused = forcePaused
+                            )
+                            saveFeedbackMessage = message
+                            if (permissionState?.isReady == false) {
+                                permissionGuideDismissedThisLaunch = false
+                            }
+                        }
                     )
                 }
             }
+        }
+
+        AnimatedVisibility(
+            visible = saveFeedbackMessage != null,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(
+                    horizontal = AppSpacing.current.large,
+                    vertical = AppSpacing.current.large
+                )
+                .zIndex(4f),
+            enter = fadeIn(animationSpec = AppMotion.depthEnterSpec()),
+            exit = fadeOut(animationSpec = AppMotion.depthExitSpec())
+        ) {
+            SaveFeedbackBanner(message = saveFeedbackMessage.orEmpty())
         }
     }
 }
@@ -461,6 +547,122 @@ private fun Int.toWeekdayText(): String =
         7 -> "日"
         else -> "?"
     }
+
+@Composable
+private fun ReminderPermissionGuideDialog(
+    permissionState: ReminderPermissionState,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = AppRadius.current.extraLargeShape,
+        title = { Text(text = "开启提醒权限") },
+        text = {
+            androidx.compose.foundation.layout.Column(
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+            ) {
+                Text(
+                    text = "为了让提醒在锁屏和后台也能准时出现，建议开启通知权限、精确闹钟，并检查后台耗电设置。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PermissionStatusLine(
+                    label = "通知权限",
+                    enabled = permissionState.notificationPermissionGranted && permissionState.reminderChannelEnabled
+                )
+                PermissionStatusLine(
+                    label = "精确闹钟",
+                    enabled = permissionState.exactAlarmGranted
+                )
+                PermissionStatusLine(
+                    label = "后台耗电",
+                    statusText = "建议检查"
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onOpen) {
+                Text(text = "去开启")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "稍后再说")
+            }
+        }
+    )
+}
+
+@Composable
+private fun PermissionStatusLine(
+    label: String,
+    enabled: Boolean? = null,
+    statusText: String? = null
+) {
+    val ready = enabled == true
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            text = statusText ?: if (ready) "已开启" else "未开启",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (ready) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+    }
+}
+
+private fun ReminderScheduleResult?.toSaveFeedbackMessage(
+    permissionState: ReminderPermissionState?,
+    savedRule: ReminderRule?,
+    forcePaused: Boolean
+): String {
+    if (forcePaused || savedRule?.isEnabled == false) {
+        return "提醒已暂停，不会安排通知"
+    }
+    val notificationReady = permissionState?.let {
+        it.notificationPermissionGranted && it.reminderChannelEnabled
+    } ?: this?.let {
+        it.notificationAllowed && it.reminderChannelAllowed
+    } ?: true
+    val exactReady = permissionState?.exactAlarmGranted ?: this?.exactAlarmAllowed ?: true
+    return when {
+        !notificationReady -> "提醒已保存，但通知权限未开启，暂时无法通知"
+        !exactReady -> "提醒已保存，但需要开启精确闹钟权限才能准时提醒"
+        this?.scheduledCount == 0 -> "提醒已保存，但当前没有未来计划可安排"
+        else -> "提醒已保存，并已安排通知"
+    }
+}
+
+@Composable
+private fun SaveFeedbackBanner(message: String) {
+    Surface(
+        shape = AppRadius.current.pillShape,
+        color = MaterialTheme.colorScheme.inverseSurface,
+        tonalElevation = AppSpacing.current.extraSmall,
+        shadowElevation = AppSpacing.current.small
+    ) {
+        Text(
+            text = message,
+            modifier = Modifier.padding(
+                horizontal = AppSpacing.current.large,
+                vertical = AppSpacing.current.medium
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.inverseOnSurface
+        )
+    }
+}
 
 @Composable
 private fun BottomNavIcon(
@@ -544,13 +746,20 @@ private fun SecondaryDestinationContent(
     reminders: List<com.feng.randomreminder.data.repository.ReminderRecord>,
     reminderRepository: ReminderRepository,
     popSecondary: () -> Unit,
-    safeNavigate: (SecondaryDestination) -> Unit
+    safeNavigate: (SecondaryDestination) -> Unit,
+    permissionState: ReminderPermissionState?,
+    onRequestNotificationPermission: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenBackgroundRunSettings: () -> Unit,
+    showSaveFeedback: (ReminderScheduleResult?, ReminderRule?, Boolean) -> Unit
 ) {
     when (destination) {
         SecondaryDestination.CreateReminder -> EditorScreen(
             mode = ReminderEditorMode.Create,
             onCreateReminder = { content, rule ->
                 reminderRepository.createReminder(content = content, rule = rule)
+                showSaveFeedback(reminderRepository.lastScheduleResult, rule, false)
             },
             onSaveComplete = popSecondary
         )
@@ -560,6 +769,7 @@ private fun SecondaryDestinationContent(
             initialReminder = reminders.firstOrNull { it.id == destination.id },
             onUpdateReminder = { id, content, rule ->
                 reminderRepository.updateReminder(id = id, content = content, rule = rule)
+                showSaveFeedback(reminderRepository.lastScheduleResult, rule, false)
             },
             onSaveComplete = popSecondary
         )
@@ -571,6 +781,20 @@ private fun SecondaryDestinationContent(
             },
             onUpdateEnabled = { id, enabled ->
                 reminderRepository.updateEnabled(id = id, enabled = enabled)
+                if (enabled) {
+                    showSaveFeedback(reminderRepository.lastScheduleResult, null, false)
+                } else {
+                    showSaveFeedback(
+                        ReminderScheduleResult(
+                            scheduledCount = 0,
+                            notificationAllowed = true,
+                            reminderChannelAllowed = true,
+                            exactAlarmAllowed = true
+                        ),
+                        null,
+                        true
+                    )
+                }
             },
             onDeleteReminder = { id ->
                 reminderRepository.softDeleteReminder(id = id)
@@ -588,7 +812,13 @@ private fun SecondaryDestinationContent(
         )
 
         SecondaryDestination.CustomColor -> CustomColorScreen()
-        SecondaryDestination.PermissionInfo -> PermissionInfoScreen()
+        SecondaryDestination.PermissionInfo -> PermissionInfoScreen(
+            permissionState = permissionState,
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+            onOpenNotificationSettings = onOpenNotificationSettings,
+            onOpenBackgroundRunSettings = onOpenBackgroundRunSettings
+        )
         SecondaryDestination.AboutApp -> AboutAppScreen()
     }
 }

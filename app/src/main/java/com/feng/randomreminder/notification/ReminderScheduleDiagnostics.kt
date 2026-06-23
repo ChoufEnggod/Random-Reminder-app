@@ -1,0 +1,143 @@
+package com.feng.randomreminder.notification
+
+import android.util.Log
+
+object ReminderScheduleDiagnostics {
+    private const val LogTag = "ReminderSchedule"
+    private const val MaxReports = 80
+    private val reports = ArrayDeque<ReminderScheduleReport>()
+
+    fun record(report: ReminderScheduleReport) {
+        try {
+            Log.i(LogTag, report.toDiagnosticText())
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+        reports.addLast(report)
+        while (reports.size > MaxReports) {
+            reports.removeFirst()
+        }
+    }
+
+    fun recordReceiverEvent(
+        event: String,
+        reminderId: String?,
+        planId: String?,
+        requestCode: Int? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+        planStatus: String? = null,
+        planExists: Boolean? = null,
+        reminderExists: Boolean? = null,
+        reminderEnabled: Boolean? = null,
+        reminderDeleted: Boolean? = null,
+        notificationAllowed: Boolean? = null,
+        reminderChannelAllowed: Boolean? = null,
+        notifyCalled: Boolean? = null,
+        notificationId: Int? = null,
+        skipReason: String? = null
+    ) {
+        try {
+            Log.i(
+                LogTag,
+                "receiverEvent=$event, " +
+                    "reminderId=${reminderId.orEmpty()}, " +
+                    "planId=${planId.orEmpty()}, " +
+                    "requestCode=${requestCode ?: "none"}, " +
+                    "nowMillis=$nowMillis, " +
+                    "planExists=${planExists ?: "unknown"}, " +
+                    "planStatus=${planStatus ?: "unknown"}, " +
+                    "reminderExists=${reminderExists ?: "unknown"}, " +
+                    "reminderEnabled=${reminderEnabled ?: "unknown"}, " +
+                    "reminderDeleted=${reminderDeleted ?: "unknown"}, " +
+                    "notificationPermissionGranted=${notificationAllowed ?: "unknown"}, " +
+                    "channelEnabled=${reminderChannelAllowed ?: "unknown"}, " +
+                    "notifyCalled=${notifyCalled ?: false}, " +
+                    "notificationId=${notificationId ?: "none"}, " +
+                    "skipReason=${skipReason ?: "none"}"
+            )
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+    }
+
+    fun latestReports(): List<ReminderScheduleReport> = reports.toList()
+
+    fun clear() {
+        reports.clear()
+    }
+
+    fun recordAlarmRegistration(
+        planId: String,
+        reminderId: String,
+        triggerAtMillis: Long,
+        requestCode: Int,
+        pendingIntentType: String,
+        alarmApi: String,
+        canScheduleExactAlarms: Boolean,
+        notificationAllowed: Boolean,
+        reminderChannelAllowed: Boolean,
+        registered: Boolean,
+        skipReason: String? = null
+    ) {
+        val nowMillis = System.currentTimeMillis()
+        try {
+            Log.i(
+                LogTag,
+                "alarmRegistration=true, " +
+                    "reminderId=$reminderId, " +
+                    "planId=$planId, " +
+                    "triggerAtMillis=$triggerAtMillis, " +
+                    "nowMillis=$nowMillis, " +
+                    "remainingMillis=${triggerAtMillis - nowMillis}, " +
+                    "requestCode=$requestCode, " +
+                    "pendingIntentType=$pendingIntentType, " +
+                    "alarmApi=$alarmApi, " +
+                    "canScheduleExactAlarms=$canScheduleExactAlarms, " +
+                    "notificationPermissionGranted=$notificationAllowed, " +
+                    "channelEnabled=$reminderChannelAllowed, " +
+                    "registered=$registered, " +
+                    "skipReason=${skipReason ?: "none"}"
+            )
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+    }
+}
+
+private fun ReminderScheduleReport.toDiagnosticText(): String =
+    "reminderId=$reminderId, " +
+        "planId=$planId, " +
+        "triggerAtMillis=$triggerAtMillis, " +
+        "nowMillis=$nowMillis, " +
+        "remainingMillis=$remainingMillis, " +
+        "notificationPermissionGranted=$notificationAllowed, " +
+        "canScheduleExactAlarms=$exactAlarmAllowed, " +
+        "channelEnabled=$reminderChannelAllowed, " +
+        "requestCode=$requestCode, " +
+        "scheduled=$scheduled, " +
+        "skipReason=${skipReason?.name ?: "none"}"
+
+data class ReminderScheduleReport(
+    val planId: String,
+    val reminderId: String,
+    val triggerAtMillis: Long,
+    val nowMillis: Long,
+    val remainingMillis: Long,
+    val isFuture: Boolean,
+    val notificationAllowed: Boolean,
+    val reminderChannelAllowed: Boolean,
+    val exactAlarmAllowed: Boolean,
+    val requestCode: Int,
+    val scheduled: Boolean,
+    val skipReason: ReminderScheduleSkipReason?
+)
+
+enum class ReminderScheduleSkipReason {
+    NotificationPermissionDenied,
+    ReminderChannelDisabled,
+    ExactAlarmDenied,
+    NotPending,
+    PastOrNow,
+    DuplicatePlan,
+    AlarmManagerScheduleFailed
+}

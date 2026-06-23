@@ -72,6 +72,72 @@ class ReminderPlanRepositoryTest {
     }
 
     @Test
+    fun randomReminderCountFiveDoesNotDoubleWhenGeneratedRepeatedly() = runTest {
+        val reminderDao = PlanFakeReminderDao()
+        val planDao = FakeReminderPlanDao()
+        reminderDao.insert(
+            randomReminder(
+                randomStartTime = 9 * 60,
+                randomEndTime = 10 * 60,
+                randomCount = 5,
+                minIntervalMinutes = 5
+            )
+        )
+        val repository = createRepository(reminderDao, planDao)
+
+        assertEquals(5, repository.generatePlansForDate(today))
+        assertEquals(0, repository.generatePlansForDate(today))
+        assertEquals(0, repository.generatePlansForDate(today))
+
+        val plans = repository.observeFuturePendingPlansForDate(today, nowMillis = 0L).first()
+        assertEquals(5, plans.size)
+        assertEquals(5, plans.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun randomReminderCountSixDoesNotDoubleWhenGeneratedRepeatedly() = runTest {
+        val reminderDao = PlanFakeReminderDao()
+        val planDao = FakeReminderPlanDao()
+        reminderDao.insert(
+            randomReminder(
+                randomStartTime = 9 * 60,
+                randomEndTime = 10 * 60,
+                randomCount = 6,
+                minIntervalMinutes = 5
+            )
+        )
+        val repository = createRepository(reminderDao, planDao)
+
+        assertEquals(6, repository.generatePlansForDate(today))
+        assertEquals(0, repository.generatePlansForDate(today))
+
+        val plans = repository.observeFuturePendingPlansForDate(today, nowMillis = 0L).first()
+        assertEquals(6, plans.size)
+        assertEquals(6, plans.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun compensationGenerationDoesNotDoubleExistingRandomPlans() = runTest {
+        val reminderDao = PlanFakeReminderDao()
+        val planDao = FakeReminderPlanDao()
+        reminderDao.insert(
+            randomReminder(
+                randomStartTime = 9 * 60,
+                randomEndTime = 10 * 60,
+                randomCount = 5,
+                minIntervalMinutes = 5
+            )
+        )
+        val createPathRepository = createRepository(reminderDao, planDao)
+        val compensationRepository = createRepository(reminderDao, planDao)
+
+        assertEquals(5, createPathRepository.generatePlansForDate(today))
+        assertEquals(0, compensationRepository.generatePlansForDate(today))
+
+        assertEquals(5, planDao.rawRows().count { it.status == ReminderPlanStatus.PENDING })
+    }
+
+    @Test
     fun randomReminderPlansStayInsideStartInclusiveEndExclusiveRange() = runTest {
         val reminderDao = PlanFakeReminderDao()
         val planDao = FakeReminderPlanDao()
@@ -209,7 +275,7 @@ class ReminderPlanRepositoryTest {
     }
 
     @Test
-    fun scheduledReminderBeforeCurrentTimeStillGeneratesTodayPlan() = runTest {
+    fun scheduledReminderBeforeCurrentTimeSkipsTodayPlan() = runTest {
         val reminderDao = PlanFakeReminderDao()
         val planDao = FakeReminderPlanDao()
         reminderDao.insert(scheduledReminder(fixedTime = 8 * 60))
@@ -221,12 +287,16 @@ class ReminderPlanRepositoryTest {
 
         val inserted = repository.generatePlansForDate(today)
 
-        assertEquals(1, inserted)
-        assertEquals(todayStartMillis + 8 * 60 * 60_000L, repository.observePlansForDate(today).first().single().triggerAtMillis)
+        assertEquals(0, inserted)
+        assertEquals(emptyList<ReminderPlanRecord>(), repository.observePlansForDate(today).first())
+        assertEquals(
+            ReminderPlanGenerationSkipReason.PastOrNow,
+            repository.lastGenerationReport.skipped.single().reason
+        )
     }
 
     @Test
-    fun randomReminderPastTimeRangeStillGeneratesTodayPlans() = runTest {
+    fun randomReminderPastTimeRangeSkipsTodayPlans() = runTest {
         val reminderDao = PlanFakeReminderDao()
         val planDao = FakeReminderPlanDao()
         reminderDao.insert(
@@ -244,8 +314,12 @@ class ReminderPlanRepositoryTest {
 
         val inserted = repository.generatePlansForDate(today)
 
-        assertEquals(2, inserted)
-        assertEquals(2, repository.observePlansForDate(today).first().size)
+        assertEquals(0, inserted)
+        assertEquals(emptyList<ReminderPlanRecord>(), repository.observePlansForDate(today).first())
+        assertEquals(
+            ReminderPlanGenerationSkipReason.PastOrNow,
+            repository.lastGenerationReport.skipped.single().reason
+        )
     }
 
     @Test
@@ -322,7 +396,8 @@ class ReminderPlanRepositoryTest {
     private fun randomReminder(
         randomStartTime: Int = 9 * 60,
         randomEndTime: Int = 12 * 60,
-        randomCount: Int = 2
+        randomCount: Int = 2,
+        minIntervalMinutes: Int = 20
     ): ReminderEntity =
         ReminderEntity(
             id = "random-1",
@@ -334,7 +409,7 @@ class ReminderPlanRepositoryTest {
             randomStartTime = randomStartTime,
             randomEndTime = randomEndTime,
             randomCount = randomCount,
-            minIntervalMinutes = 20,
+            minIntervalMinutes = minIntervalMinutes,
             enabled = true,
             createdAt = todayStartMillis,
             updatedAt = todayStartMillis,
@@ -441,6 +516,57 @@ private class FakeReminderPlanDao : ReminderPlanDao {
                 .sortedBy { it.triggerAtMillis }
         }
 
+    override suspend fun getById(id: String): ReminderPlanEntity? =
+        rows.value.firstOrNull { it.id == id }
+
+    override suspend fun getPendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity> =
+        rows.value
+            .filter {
+                it.planDate == planDate &&
+                    it.status == pendingStatus &&
+                    it.triggerAtMillis > nowMillis
+            }
+            .sortedBy { it.triggerAtMillis }
+
+    override suspend fun getSchedulablePendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity> =
+        getPendingPlansByDateAfter(
+            planDate = planDate,
+            pendingStatus = pendingStatus,
+            nowMillis = nowMillis
+        )
+
+    override suspend fun getSchedulablePendingPlansAfter(
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity> =
+        rows.value
+            .filter {
+                it.status == pendingStatus &&
+                    it.triggerAtMillis > nowMillis
+            }
+            .sortedBy { it.triggerAtMillis }
+
+    override suspend fun getFuturePendingPlansForReminder(
+        reminderId: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity> =
+        rows.value
+            .filter {
+                it.reminderId == reminderId &&
+                    it.status == pendingStatus &&
+                    it.triggerAtMillis > nowMillis
+            }
+            .sortedBy { it.triggerAtMillis }
+
     override suspend fun getActivePlansForReminderDate(
         reminderId: String,
         planDate: String,
@@ -450,9 +576,8 @@ private class FakeReminderPlanDao : ReminderPlanDao {
             .filter { it.reminderId == reminderId && it.planDate == planDate && it.status != canceledStatus }
             .sortedBy { it.triggerAtMillis }
 
-    override suspend fun cancelFuturePendingPlansForReminder(
+    override suspend fun cancelPendingPlansForReminder(
         reminderId: String,
-        nowMillis: Long,
         updatedAt: Long,
         pendingStatus: String,
         canceledStatus: String
@@ -461,11 +586,49 @@ private class FakeReminderPlanDao : ReminderPlanDao {
         rows.value = rows.value.map { existing ->
             if (
                 existing.reminderId == reminderId &&
-                existing.triggerAtMillis > nowMillis &&
                 existing.status == pendingStatus
             ) {
                 changed += 1
                 existing.copy(status = canceledStatus, updatedAt = updatedAt)
+            } else {
+                existing
+            }
+        }
+        return changed
+    }
+
+    override suspend fun cancelActivePlansForReminderDate(
+        reminderId: String,
+        planDate: String,
+        updatedAt: Long,
+        canceledStatus: String
+    ): Int {
+        var changed = 0
+        rows.value = rows.value.map { existing ->
+            if (
+                existing.reminderId == reminderId &&
+                existing.planDate == planDate &&
+                existing.status != canceledStatus
+            ) {
+                changed += 1
+                existing.copy(status = canceledStatus, updatedAt = updatedAt)
+            } else {
+                existing
+            }
+        }
+        return changed
+    }
+
+    override suspend fun markPlanStatus(
+        id: String,
+        status: String,
+        updatedAt: Long
+    ): Int {
+        var changed = 0
+        rows.value = rows.value.map { existing ->
+            if (existing.id == id) {
+                changed += 1
+                existing.copy(status = status, updatedAt = updatedAt)
             } else {
                 existing
             }

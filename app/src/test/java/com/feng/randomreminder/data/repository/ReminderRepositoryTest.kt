@@ -304,7 +304,7 @@ class ReminderRepositoryTest {
     }
 
     @Test
-    fun softDeleteReminderCancelsFuturePendingPlans() = runTest {
+    fun softDeleteReminderCancelsPendingPlans() = runTest {
         var now = 100L
         val dao = FakeReminderDao()
         val planDao = RepoFakeReminderPlanDao()
@@ -334,7 +334,7 @@ class ReminderRepositoryTest {
         now = 300L
         repository.softDeleteReminder("reminder-1")
 
-        assertEquals(ReminderPlanStatus.PENDING, planDao.rawRows().first { it.id == "past" }.status)
+        assertEquals(ReminderPlanStatus.CANCELED, planDao.rawRows().first { it.id == "past" }.status)
         assertEquals(ReminderPlanStatus.CANCELED, planDao.rawRows().first { it.id == "future" }.status)
     }
 }
@@ -446,6 +446,57 @@ private class RepoFakeReminderPlanDao : ReminderPlanDao {
                 .sortedBy { it.triggerAtMillis }
         }
 
+    override suspend fun getById(id: String): ReminderPlanEntity? =
+        rows.value.firstOrNull { it.id == id }
+
+    override suspend fun getPendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity> =
+        rows.value
+            .filter {
+                it.planDate == planDate &&
+                    it.status == pendingStatus &&
+                    it.triggerAtMillis > nowMillis
+            }
+            .sortedBy { it.triggerAtMillis }
+
+    override suspend fun getSchedulablePendingPlansByDateAfter(
+        planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity> =
+        getPendingPlansByDateAfter(
+            planDate = planDate,
+            pendingStatus = pendingStatus,
+            nowMillis = nowMillis
+        )
+
+    override suspend fun getSchedulablePendingPlansAfter(
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity> =
+        rows.value
+            .filter {
+                it.status == pendingStatus &&
+                    it.triggerAtMillis > nowMillis
+            }
+            .sortedBy { it.triggerAtMillis }
+
+    override suspend fun getFuturePendingPlansForReminder(
+        reminderId: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): List<ReminderPlanEntity> =
+        rows.value
+            .filter {
+                it.reminderId == reminderId &&
+                    it.status == pendingStatus &&
+                    it.triggerAtMillis > nowMillis
+            }
+            .sortedBy { it.triggerAtMillis }
+
     override suspend fun getActivePlansForReminderDate(
         reminderId: String,
         planDate: String,
@@ -455,9 +506,8 @@ private class RepoFakeReminderPlanDao : ReminderPlanDao {
             .filter { it.reminderId == reminderId && it.planDate == planDate && it.status != canceledStatus }
             .sortedBy { it.triggerAtMillis }
 
-    override suspend fun cancelFuturePendingPlansForReminder(
+    override suspend fun cancelPendingPlansForReminder(
         reminderId: String,
-        nowMillis: Long,
         updatedAt: Long,
         pendingStatus: String,
         canceledStatus: String
@@ -466,11 +516,49 @@ private class RepoFakeReminderPlanDao : ReminderPlanDao {
         rows.value = rows.value.map { existing ->
             if (
                 existing.reminderId == reminderId &&
-                existing.triggerAtMillis > nowMillis &&
                 existing.status == pendingStatus
             ) {
                 changed += 1
                 existing.copy(status = canceledStatus, updatedAt = updatedAt)
+            } else {
+                existing
+            }
+        }
+        return changed
+    }
+
+    override suspend fun cancelActivePlansForReminderDate(
+        reminderId: String,
+        planDate: String,
+        updatedAt: Long,
+        canceledStatus: String
+    ): Int {
+        var changed = 0
+        rows.value = rows.value.map { existing ->
+            if (
+                existing.reminderId == reminderId &&
+                existing.planDate == planDate &&
+                existing.status != canceledStatus
+            ) {
+                changed += 1
+                existing.copy(status = canceledStatus, updatedAt = updatedAt)
+            } else {
+                existing
+            }
+        }
+        return changed
+    }
+
+    override suspend fun markPlanStatus(
+        id: String,
+        status: String,
+        updatedAt: Long
+    ): Int {
+        var changed = 0
+        rows.value = rows.value.map { existing ->
+            if (existing.id == id) {
+                changed += 1
+                existing.copy(status = status, updatedAt = updatedAt)
             } else {
                 existing
             }

@@ -5,6 +5,7 @@ import com.feng.randomreminder.data.local.dao.ReminderPlanDao
 import com.feng.randomreminder.data.local.dao.ReminderPlanStatus
 import com.feng.randomreminder.data.mapper.toEntity
 import com.feng.randomreminder.data.mapper.toRecord
+import com.feng.randomreminder.notification.ReminderScheduler
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
@@ -16,8 +17,12 @@ class ReminderRepository(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val zoneId: ZoneId = ZoneId.systemDefault(),
     private val todayProvider: () -> LocalDate = { LocalDate.now(zoneId) },
-    private val idProvider: () -> String = { java.util.UUID.randomUUID().toString() }
+    private val idProvider: () -> String = { java.util.UUID.randomUUID().toString() },
+    private val reminderScheduler: ReminderScheduler? = null
 ) {
+    var lastScheduleResult: com.feng.randomreminder.notification.ReminderScheduleResult? = null
+        private set
+
     private val reminderPlanRepository = ReminderPlanRepository(
         reminderDao = reminderDao,
         reminderPlanDao = reminderPlanDao,
@@ -51,6 +56,7 @@ class ReminderRepository(
             )
         )
         reminderPlanRepository.generatePlansForDate(todayProvider())
+        scheduleFuturePendingPlansForToday()
         return id
     }
 
@@ -61,6 +67,7 @@ class ReminderRepository(
     ) {
         val existing = reminderDao.getById(id) ?: return
         val now = clock()
+        val today = todayProvider()
         reminderDao.update(
             rule.toEntity(
                 id = id,
@@ -70,31 +77,56 @@ class ReminderRepository(
                 deletedAt = existing.deletedAt
             )
         )
-        cancelFuturePendingPlans(id = id, updatedAt = now)
-        reminderPlanRepository.generatePlansForDate(todayProvider())
+        cancelPendingPlans(id = id, updatedAt = now)
+        reminderPlanDao.cancelActivePlansForReminderDate(
+            reminderId = id,
+            planDate = today.toString(),
+            updatedAt = now,
+            canceledStatus = ReminderPlanStatus.CANCELED
+        )
+        reminderPlanRepository.generatePlansForDate(today)
+        scheduleFuturePendingPlansForToday()
     }
 
     suspend fun softDeleteReminder(id: String) {
         val now = clock()
         reminderDao.softDeleteById(id = id, deletedAt = now)
-        cancelFuturePendingPlans(id = id, updatedAt = now)
+        cancelPendingPlans(id = id, updatedAt = now)
     }
 
     suspend fun updateEnabled(id: String, enabled: Boolean) {
         val now = clock()
         reminderDao.updateEnabled(id = id, enabled = enabled, updatedAt = now)
         if (!enabled) {
-            cancelFuturePendingPlans(id = id, updatedAt = now)
+            cancelPendingPlans(id = id, updatedAt = now)
+        } else {
+            reminderPlanRepository.generatePlansForDate(todayProvider())
+            scheduleFuturePendingPlansForToday()
         }
     }
 
-    private suspend fun cancelFuturePendingPlans(id: String, updatedAt: Long) {
-        reminderPlanDao.cancelFuturePendingPlansForReminder(
+    private suspend fun cancelPendingPlans(id: String, updatedAt: Long) {
+        val pendingPlans = reminderPlanDao.getFuturePendingPlansForReminder(
             reminderId = id,
             nowMillis = updatedAt,
+            pendingStatus = ReminderPlanStatus.PENDING
+        )
+        reminderScheduler?.cancelPlans(pendingPlans)
+        reminderPlanDao.cancelPendingPlansForReminder(
+            reminderId = id,
             updatedAt = updatedAt,
             pendingStatus = ReminderPlanStatus.PENDING,
             canceledStatus = ReminderPlanStatus.CANCELED
         )
+    }
+
+    private suspend fun scheduleFuturePendingPlansForToday() {
+        val scheduler = reminderScheduler ?: return
+        val now = clock()
+        val plans = reminderPlanDao.getSchedulablePendingPlansAfter(
+            pendingStatus = ReminderPlanStatus.PENDING,
+            nowMillis = now
+        )
+        lastScheduleResult = scheduler.scheduleFuturePendingPlans(plans)
     }
 }
