@@ -1,5 +1,68 @@
 # Development Log
 
+## Commit: 781df99
+- Message: feat: update app branding
+- 子项目/阶段: Branding / App 名称与图标
+- 主要内容: App 对外显示名称改为“提醒”；更新 strings、颜色和主题资源；替换 launcher icon、round icon、adaptive icon foreground/background 和各密度 mipmap 资源；删除旧 drawable foreground vector，adaptive icon 已改为引用新的 mipmap foreground。
+- 主要文件:
+  - app/src/main/res/values/strings.xml
+  - app/src/main/res/values/colors.xml
+  - app/src/main/res/values/themes.xml
+  - app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+  - app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+  - app/src/main/res/mipmap-*/ic_launcher*.png
+  - app/src/main/res/drawable/ic_launcher_foreground.xml
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 真机测试结果: App 名称显示为“提醒”；新图标替换成功。
+- 当前 git status: clean
+- 备注: 本阶段没有做 NotificationLog、完成 / 跳过 / 稍后提醒按钮、历史统计图，也没有恢复 mock 假数据。
+
+## Commit: 947e441
+- Message: feat: improve reminder permission guidance
+- 子项目/阶段: Permission UI / 后台耗电与厂商权限引导
+- 主要内容: 权限说明页加入通知权限、精确闹钟、后台运行 / 后台耗电说明；后台运行状态显示“需要手动确认”；加入 vivo/iQOO、小米、OPPO/一加/realme、华为/荣耀、三星、Pixel/原生 Android 的手动路径；普通权限页不直接显示测试 Alarm。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/ui/screens/settings/SettingsScreen.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 真机测试结果: 权限页不再普通显示测试 Alarm。
+- 当前 git status: clean
+- 备注: 厂商后台设置跳转基础能力在通知调度提交中作为依赖加入；本阶段没有做 NotificationLog、完成 / 跳过 / 稍后提醒按钮、历史统计图，也没有恢复 mock 假数据。
+
+## Commit: e3b376a
+- Message: fix: prevent duplicate reminder plans
+- 子项目/阶段: ReminderPlan + Reminder UI / 计划去重、状态文案、顶部反馈
+- 主要内容: 随机计划使用稳定 seed 和稳定 planId；修复 randomCount 5/6 重复生成翻倍；仅一次已过期时列表和详情状态统一；暂停、启用、已过期文案统一；保存 / 调度 / 暂停反馈改为顶部浮动提示；相关单元测试更新。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderPlanRepository.kt
+  - app/src/main/java/com/feng/randomreminder/ui/ReminderStatusText.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/editor/EditorScreen.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/home/HomeScreen.kt
+  - app/src/test/java/com/feng/randomreminder/ui/screens/editor/ReminderEditorFormTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 真机测试结果: randomCount 5/6 不再翻倍；仅一次过期状态一致；顶部反馈显示正常。
+- 当前 git status: clean
+- 备注: 本阶段没有做 NotificationLog、完成 / 跳过 / 稍后提醒按钮、历史统计图，也没有恢复 mock 假数据。
+
+## Commit: a943173
+- Message: fix: stabilize reminder alarm delivery
+- 子项目/阶段: Notification 子项目 / 后台 Alarm 投递稳定性
+- 主要内容: 接入 AlarmManager 后台提醒调度；broadcast PendingIntent 指向 ReminderAlarmReceiver；Receiver 后台收到广播后创建通知渠道、校验 plan/reminder 状态并 notify；设置通知渠道、通知优先级和锁屏可见性；加入 ReminderScheduleDiagnostics / Logcat 诊断；保留内部测试 Alarm 调度器；Manifest 增加通知、Receiver、闹钟相关配置。
+- 主要文件:
+  - app/src/main/AndroidManifest.xml
+  - app/src/main/java/com/example/randomreminder/MainActivity.kt
+  - app/src/main/java/com/feng/randomreminder/notification/*.kt
+  - app/src/main/java/com/feng/randomreminder/permission/BackgroundPermissionNavigator.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/dao/ReminderPlanDao.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderRepository.kt
+  - app/src/main/java/com/feng/randomreminder/ui/navigation/NavigationShell.kt
+  - app/src/test/java/com/feng/randomreminder/notification/*.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/ReminderPlanRepositoryTest.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/ReminderRepositoryTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 真机测试结果: 允许后台耗电后，桌面 / 锁屏提醒可通知。
+- 当前 git status: clean
+- 备注: 部分权限入口和后台耗电跳转是通知投递稳定性的依赖，和调度入口文件存在交叉；本阶段没有做 NotificationLog、完成 / 跳过 / 稍后提醒按钮、历史统计图，也没有恢复 mock 假数据。
+
 ## Commit: 2ff23e8
 - Message: feat: support weekly weekday selection
 - 子项目/阶段: Reminder Editor 表单子项目 + Domain 展示子项目 / 每周重复规则
