@@ -26,12 +26,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,6 +56,9 @@ import com.feng.randomreminder.ui.components.StatusBadge
 import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
+import java.time.LocalTime
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 enum class ReminderEditorMode {
@@ -60,12 +66,29 @@ enum class ReminderEditorMode {
     Edit
 }
 
-private enum class ReminderScheduleType {
+internal enum class ReminderScheduleType {
     Timed,
     Random
 }
 
+internal data class ReminderEditorVisibleFields(
+    val showFixedTime: Boolean,
+    val showRandomStartTime: Boolean,
+    val showRandomEndTime: Boolean,
+    val showRandomCount: Boolean,
+    val showMinInterval: Boolean
+)
+
+internal data class ReminderEditorDefaultTimes(
+    val fixedTime: String,
+    val randomStartTime: String,
+    val randomEndTime: String
+)
+
 private val RepeatRuleOptions = listOf("仅一次", "每天", "工作日", "周末", "每周")
+private const val MinutesPerDay = 24 * 60
+private const val WheelLoopItemCount = 720
+private const val WheelCenterOffset = 2
 
 private enum class TimeField {
     Fixed,
@@ -73,7 +96,7 @@ private enum class TimeField {
     End
 }
 
-private data class ClockSelection(
+internal data class ClockSelection(
     val hour: Int,
     val minute: Int
 )
@@ -97,6 +120,13 @@ fun EditorScreen(
     }
     val stateKey = "${mode.name}-${initialReminder?.id.orEmpty()}"
     val initialRule = initialReminder?.rule
+    val defaultTimes = remember(stateKey) { defaultReminderEditorTimes(LocalTime.now()) }
+    val initialTimes = remember(stateKey, defaultTimes) {
+        initialReminderEditorTimes(
+            initialRule = initialRule,
+            defaultTimes = defaultTimes
+        )
+    }
     val reminderEnabled = initialRule?.isEnabled ?: true
     var selectedTypeName by rememberSaveable(stateKey, "selectedType") {
         mutableStateOf(
@@ -118,13 +148,13 @@ fun EditorScreen(
     }
     var showRepeatRuleDialog by rememberSaveable(stateKey, "repeatDialog") { mutableStateOf(false) }
     var fixedTime by rememberSaveable(stateKey, "fixedTime") {
-        mutableStateOf((initialRule as? ScheduledReminderRule)?.triggerTime?.toDisplayText() ?: "09:00")
+        mutableStateOf(initialTimes.fixedTime)
     }
     var startTime by rememberSaveable(stateKey, "startTime") {
-        mutableStateOf((initialRule as? RandomReminderRule)?.startTime?.toDisplayText() ?: "09:00")
+        mutableStateOf(initialTimes.randomStartTime)
     }
     var endTime by rememberSaveable(stateKey, "endTime") {
-        mutableStateOf((initialRule as? RandomReminderRule)?.endTime?.toDisplayText() ?: "18:00")
+        mutableStateOf(initialTimes.randomEndTime)
     }
     var timeFieldName by rememberSaveable(stateKey, "timeField") { mutableStateOf<String?>(null) }
     var randomCount by rememberSaveable(stateKey, "randomCount") {
@@ -132,6 +162,23 @@ fun EditorScreen(
     }
     var minInterval by rememberSaveable(stateKey, "minInterval") {
         mutableStateOf(((initialRule as? RandomReminderRule)?.minIntervalMinutes ?: 30).toString())
+    }
+    val visibleFields = selectedType.visibleFields()
+    val switchScheduleType: (ReminderScheduleType) -> Unit = { nextType ->
+        selectedTypeName = nextType.name
+        timeFieldName = null
+        when (nextType) {
+            ReminderScheduleType.Timed -> {
+                fixedTime = fixedTime.takeIf { it.toTimeOfDay() != null } ?: defaultTimes.fixedTime
+            }
+
+            ReminderScheduleType.Random -> {
+                startTime = startTime.takeIf { it.toTimeOfDay() != null } ?: defaultTimes.randomStartTime
+                endTime = endTime.takeIf { it.toTimeOfDay() != null } ?: defaultTimes.randomEndTime
+                randomCount = randomCount.takeIf { it.toIntOrNull()?.let { count -> count > 0 } == true } ?: "3"
+                minInterval = minInterval.takeIf { it.toIntOrNull()?.let { interval -> interval >= 0 } == true } ?: "30"
+            }
+        }
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -228,12 +275,12 @@ fun EditorScreen(
                             ModeChip(
                                 text = "定时提醒",
                                 selected = selectedType == ReminderScheduleType.Timed,
-                                onClick = { selectedTypeName = ReminderScheduleType.Timed.name }
+                                onClick = { switchScheduleType(ReminderScheduleType.Timed) }
                             )
                             ModeChip(
                                 text = "随机提醒",
                                 selected = selectedType == ReminderScheduleType.Random,
-                                onClick = { selectedTypeName = ReminderScheduleType.Random.name }
+                                onClick = { switchScheduleType(ReminderScheduleType.Random) }
                             )
                         }
 
@@ -246,22 +293,33 @@ fun EditorScreen(
                             onRepeatRuleClick = { showRepeatRuleDialog = true }
                         )
 
-                        when (selectedType) {
-                            ReminderScheduleType.Timed -> TimedReminderFields(
-                                fixedTime = fixedTime,
-                                onFixedTimeClick = { timeFieldName = TimeField.Fixed.name }
-                            )
+                        key(selectedType) {
+                            when (selectedType) {
+                                ReminderScheduleType.Timed -> if (visibleFields.showFixedTime) {
+                                    TimedReminderFields(
+                                        fixedTime = fixedTime,
+                                        onFixedTimeClick = { timeFieldName = TimeField.Fixed.name }
+                                    )
+                                }
 
-                            ReminderScheduleType.Random -> RandomReminderFields(
-                                startTime = startTime,
-                                onStartTimeClick = { timeFieldName = TimeField.Start.name },
-                                endTime = endTime,
-                                onEndTimeClick = { timeFieldName = TimeField.End.name },
-                                randomCount = randomCount,
-                                onRandomCountChange = { randomCount = it },
-                                minInterval = minInterval,
-                                onMinIntervalChange = { minInterval = it }
-                            )
+                                ReminderScheduleType.Random -> if (
+                                    visibleFields.showRandomStartTime &&
+                                    visibleFields.showRandomEndTime &&
+                                    visibleFields.showRandomCount &&
+                                    visibleFields.showMinInterval
+                                ) {
+                                    RandomReminderFields(
+                                        startTime = startTime,
+                                        onStartTimeClick = { timeFieldName = TimeField.Start.name },
+                                        endTime = endTime,
+                                        onEndTimeClick = { timeFieldName = TimeField.End.name },
+                                        randomCount = randomCount,
+                                        onRandomCountChange = { randomCount = it },
+                                        minInterval = minInterval,
+                                        onMinIntervalChange = { minInterval = it }
+                                    )
+                                }
+                            }
                         }
 
                         AppButton(
@@ -453,8 +511,10 @@ private fun TimePickerDialog(
     onConfirm: (String) -> Unit
 ) {
     val initialSelection = remember(value) {
-        roundClockSelectionToFiveMinutes(value)
+        parseClockSelection(value)
     }
+    val hourValues = remember { (0..23).toList() }
+    val minuteValues = remember { (0..59).toList() }
     var selectedHour by rememberSaveable(value, "hour") {
         mutableStateOf(initialSelection.hour)
     }
@@ -487,13 +547,13 @@ private fun TimePickerDialog(
                 ) {
                     TimeWheelColumn(
                         label = "小时",
-                        values = (0..23).toList(),
+                        values = hourValues,
                         selectedValue = selectedHour,
                         onSelect = { selectedHour = it }
                     )
                     TimeWheelColumn(
                         label = "分钟",
-                        values = (0..55 step 5).toList(),
+                        values = minuteValues,
                         selectedValue = selectedMinute,
                         onSelect = { selectedMinute = it }
                     )
@@ -521,9 +581,20 @@ private fun TimeWheelColumn(
     onSelect: (Int) -> Unit
 ) {
     val selectedIndex = values.indexOf(selectedValue).coerceAtLeast(0)
+    val loopAnchor = (WheelLoopItemCount / 2).let { center ->
+        center - (center % values.size)
+    }
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = selectedIndex.coerceAtMost(values.lastIndex)
+        initialFirstVisibleItemIndex = (loopAnchor + selectedIndex - WheelCenterOffset)
+            .coerceIn(0, WheelLoopItemCount - 1)
     )
+
+    LaunchedEffect(listState, values) {
+        snapshotFlow { listState.firstVisibleItemIndex + WheelCenterOffset }
+            .map { centeredIndex -> values[centeredIndex.toLoopedValueIndex(values.size)] }
+            .distinctUntilChanged()
+            .collect { value -> onSelect(value) }
+    }
 
     Column(
         modifier = Modifier.width(104.dp),
@@ -550,9 +621,10 @@ private fun TimeWheelColumn(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.extraSmall)
             ) {
                 items(
-                    items = values,
-                    key = { value -> "$label-$value" }
-                ) { value ->
+                    count = WheelLoopItemCount,
+                    key = { index -> "$label-$index" }
+                ) { index ->
+                    val value = values[index.toLoopedValueIndex(values.size)]
                     TimeWheelItem(
                         value = value,
                         selected = value == selectedValue,
@@ -674,7 +746,49 @@ private fun EditorTextField(
     )
 }
 
-private fun validateReminderForm(
+internal fun ReminderScheduleType.visibleFields(): ReminderEditorVisibleFields =
+    when (this) {
+        ReminderScheduleType.Timed -> ReminderEditorVisibleFields(
+            showFixedTime = true,
+            showRandomStartTime = false,
+            showRandomEndTime = false,
+            showRandomCount = false,
+            showMinInterval = false
+        )
+
+        ReminderScheduleType.Random -> ReminderEditorVisibleFields(
+            showFixedTime = false,
+            showRandomStartTime = true,
+            showRandomEndTime = true,
+            showRandomCount = true,
+            showMinInterval = true
+        )
+    }
+
+internal fun defaultReminderEditorTimes(now: LocalTime): ReminderEditorDefaultTimes {
+    val currentMinuteOfDay = now.hour * 60 + now.minute
+    val randomStartMinuteOfDay = currentMinuteOfDay.coerceIn(0, MinutesPerDay - 2)
+    return ReminderEditorDefaultTimes(
+        fixedTime = formatMinuteOfDay(currentMinuteOfDay.coerceIn(0, MinutesPerDay - 1)),
+        randomStartTime = formatMinuteOfDay(randomStartMinuteOfDay),
+        randomEndTime = formatMinuteOfDay((randomStartMinuteOfDay + 60).coerceAtMost(MinutesPerDay - 1))
+    )
+}
+
+internal fun initialReminderEditorTimes(
+    initialRule: ReminderRule?,
+    defaultTimes: ReminderEditorDefaultTimes
+): ReminderEditorDefaultTimes =
+    ReminderEditorDefaultTimes(
+        fixedTime = (initialRule as? ScheduledReminderRule)?.triggerTime?.toDisplayText()
+            ?: defaultTimes.fixedTime,
+        randomStartTime = (initialRule as? RandomReminderRule)?.startTime?.toDisplayText()
+            ?: defaultTimes.randomStartTime,
+        randomEndTime = (initialRule as? RandomReminderRule)?.endTime?.toDisplayText()
+            ?: defaultTimes.randomEndTime
+    )
+
+internal fun validateReminderForm(
     mode: ReminderEditorMode,
     selectedType: ReminderScheduleType,
     title: String,
@@ -728,7 +842,7 @@ private fun validateReminderForm(
     )
 }
 
-private fun buildScheduledReminderRule(
+internal fun buildScheduledReminderRule(
     mode: ReminderEditorMode,
     title: String,
     repeatRule: String,
@@ -749,7 +863,7 @@ private fun buildScheduledReminderRule(
     )
 }
 
-private fun buildRandomReminderRule(
+internal fun buildRandomReminderRule(
     mode: ReminderEditorMode,
     title: String,
     repeatRule: String,
@@ -821,7 +935,7 @@ private fun ReminderEditorMode.formRuleId(): String =
         ReminderEditorMode.Edit -> "draft-edit-reminder"
     }
 
-private sealed interface ReminderFormValidationResult {
+internal sealed interface ReminderFormValidationResult {
     val message: String
 
     data class Valid(
@@ -832,7 +946,7 @@ private sealed interface ReminderFormValidationResult {
     data class Invalid(override val message: String) : ReminderFormValidationResult
 }
 
-private sealed interface ReminderRuleBuildResult {
+internal sealed interface ReminderRuleBuildResult {
     data class Valid(val rule: ReminderRule) : ReminderRuleBuildResult
     data class Invalid(val message: String) : ReminderRuleBuildResult
 }
@@ -850,20 +964,31 @@ private fun parseClockMinutes(value: String): Int? {
     return hour * 60 + minute
 }
 
-private fun roundClockSelectionToFiveMinutes(value: String): ClockSelection {
+internal fun parseClockSelection(value: String): ClockSelection {
     val parsedMinutes = parseClockMinutes(value) ?: 9 * 60
-    val rawHour = parsedMinutes / 60
-    val rawMinute = parsedMinutes % 60
-    val roundedMinute = ((rawMinute + 2) / 5) * 5
-    val hourCarry = if (roundedMinute == 60) 1 else 0
     return ClockSelection(
-        hour = (rawHour + hourCarry) % 24,
-        minute = if (roundedMinute == 60) 0 else roundedMinute
+        hour = parsedMinutes / 60,
+        minute = parsedMinutes % 60
     )
 }
 
-private fun formatClockTime(hour: Int, minute: Int): String {
-    return "${hour.coerceIn(0, 23).toClockPart()}:${minute.coerceIn(0, 55).toClockPart()}"
+internal fun formatClockTime(hour: Int, minute: Int): String {
+    return "${hour.coerceIn(0, 23).toClockPart()}:${minute.coerceIn(0, 59).toClockPart()}"
+}
+
+private fun formatMinuteOfDay(minuteOfDay: Int): String {
+    val safeMinuteOfDay = minuteOfDay.coerceIn(0, MinutesPerDay - 1)
+    return formatClockTime(
+        hour = safeMinuteOfDay / 60,
+        minute = safeMinuteOfDay % 60
+    )
+}
+
+internal fun Int.toLoopedValueIndex(valueCount: Int): Int {
+    if (valueCount <= 0) {
+        return 0
+    }
+    return ((this % valueCount) + valueCount) % valueCount
 }
 
 private fun Int.toClockPart(): String {
