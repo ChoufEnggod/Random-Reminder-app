@@ -36,6 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.feng.randomreminder.domain.model.RandomReminderRule
+import com.feng.randomreminder.domain.model.ReminderRule
+import com.feng.randomreminder.domain.model.RepeatRule
+import com.feng.randomreminder.domain.model.ScheduledReminderRule
+import com.feng.randomreminder.domain.model.TimeOfDay
+import com.feng.randomreminder.domain.rule.RandomReminderValidator
+import com.feng.randomreminder.domain.rule.RandomReminderValidationResult
 import com.feng.randomreminder.ui.components.AppButton
 import com.feng.randomreminder.ui.components.AppButtonVariant
 import com.feng.randomreminder.ui.components.AppCard
@@ -109,8 +116,11 @@ fun EditorScreen(
     }
     val validateForm = {
         validateReminderForm(
+            mode = mode,
             selectedType = selectedType,
             title = reminderTitle,
+            repeatRule = repeatRule,
+            fixedTime = fixedTime,
             startTime = startTime,
             endTime = endTime,
             randomCount = randomCount,
@@ -229,7 +239,7 @@ fun EditorScreen(
 
                         AppButton(
                             onClick = {
-                                showMessage(validateForm() ?: "表单校验通过，等待接入保存功能。")
+                                showMessage(validateForm().message)
                             },
                             shape = AppRadius.current.pillShape,
                             modifier = Modifier.fillMaxWidth()
@@ -621,39 +631,152 @@ private fun EditorTextField(
 }
 
 private fun validateReminderForm(
+    mode: ReminderEditorMode,
     selectedType: ReminderScheduleType,
     title: String,
+    repeatRule: String,
+    fixedTime: String,
     startTime: String,
     endTime: String,
     randomCount: String,
     minInterval: String
-): String? {
+): ReminderFormValidationResult {
     if (title.isBlank()) {
-        return "请输入提醒标题。"
+        return ReminderFormValidationResult.Invalid("请输入提醒标题。")
     }
 
-    if (selectedType == ReminderScheduleType.Timed) {
+    val ruleResult = when (selectedType) {
+        ReminderScheduleType.Timed -> buildScheduledReminderRule(
+            mode = mode,
+            title = title,
+            repeatRule = repeatRule,
+            fixedTime = fixedTime
+        )
+
+        ReminderScheduleType.Random -> buildRandomReminderRule(
+            mode = mode,
+            title = title,
+            repeatRule = repeatRule,
+            startTime = startTime,
+            endTime = endTime,
+            randomCount = randomCount,
+            minInterval = minInterval
+        )
+    }
+
+    if (ruleResult is ReminderRuleBuildResult.Invalid) {
+        return ReminderFormValidationResult.Invalid(ruleResult.message)
+    }
+
+    return ReminderFormValidationResult.Valid(
+        message = when (mode) {
+            ReminderEditorMode.Create -> "表单校验通过，等待接入保存功能。"
+            ReminderEditorMode.Edit -> "表单校验通过，等待接入更新功能。"
+        }
+    )
+}
+
+private fun buildScheduledReminderRule(
+    mode: ReminderEditorMode,
+    title: String,
+    repeatRule: String,
+    fixedTime: String
+): ReminderRuleBuildResult {
+    val triggerTime = fixedTime.toTimeOfDay()
+        ?: return ReminderRuleBuildResult.Invalid("时间格式无效。")
+
+    return ReminderRuleBuildResult.Valid(
+        ScheduledReminderRule(
+            id = mode.formRuleId(),
+            title = title.trim(),
+            triggerTime = triggerTime,
+            repeatRule = repeatRule.toDomainRepeatRule(),
+            isEnabled = true
+        )
+    )
+}
+
+private fun buildRandomReminderRule(
+    mode: ReminderEditorMode,
+    title: String,
+    repeatRule: String,
+    startTime: String,
+    endTime: String,
+    randomCount: String,
+    minInterval: String
+): ReminderRuleBuildResult {
+    val start = startTime.toTimeOfDay()
+        ?: return ReminderRuleBuildResult.Invalid("时间格式无效。")
+    val end = endTime.toTimeOfDay()
+        ?: return ReminderRuleBuildResult.Invalid("时间格式无效。")
+    val count = randomCount.toIntOrNull() ?: 0
+    val interval = minInterval.toIntOrNull() ?: -1
+    val rule = RandomReminderRule(
+        id = mode.formRuleId(),
+        title = title.trim(),
+        startTime = start,
+        endTime = end,
+        triggerCount = count,
+        minIntervalMinutes = interval,
+        repeatRule = repeatRule.toDomainRepeatRule(),
+        isEnabled = true
+    )
+
+    val validationResult = RandomReminderValidator().validate(
+        startTime = rule.startTime,
+        endTime = rule.endTime,
+        triggerCount = rule.triggerCount,
+        minIntervalMinutes = rule.minIntervalMinutes
+    )
+
+    return when (validationResult) {
+        RandomReminderValidationResult.Valid -> {
+            ReminderRuleBuildResult.Valid(rule)
+        }
+
+        is RandomReminderValidationResult.Invalid -> {
+            ReminderRuleBuildResult.Invalid(validationResult.error.message)
+        }
+    }
+}
+
+private fun String.toTimeOfDay(): TimeOfDay? {
+    val parts = trim().split(":")
+    if (parts.size != 2) {
         return null
     }
+    val hour = parts[0].toIntOrNull() ?: return null
+    val minute = parts[1].toIntOrNull() ?: return null
+    val time = TimeOfDay(hour = hour, minute = minute)
+    return if (time.isValid) time else null
+}
 
-    val startMinutes = parseClockMinutes(startTime)
-    val endMinutes = parseClockMinutes(endTime)
-    if (startMinutes == null || endMinutes == null || startMinutes >= endMinutes) {
-        return "结束时间必须晚于开始时间。"
+private fun String.toDomainRepeatRule(): RepeatRule =
+    when (this) {
+        "仅一次" -> RepeatRule.Once
+        "每天" -> RepeatRule.Daily
+        "工作日" -> RepeatRule.Weekly(setOf(1, 2, 3, 4, 5))
+        "周末" -> RepeatRule.Weekly(setOf(6, 7))
+        "每周" -> RepeatRule.Weekly(setOf(1))
+        else -> RepeatRule.Daily
     }
 
-    val count = randomCount.toIntOrNull()
-    if (count == null || count < 1) {
-        return "随机次数至少为 1 次。"
+private fun ReminderEditorMode.formRuleId(): String =
+    when (this) {
+        ReminderEditorMode.Create -> "draft-create-reminder"
+        ReminderEditorMode.Edit -> "draft-edit-reminder"
     }
 
-    val interval = minInterval.toIntOrNull()
-    val availableMinutes = endMinutes - startMinutes
-    if (interval == null || interval < 1 || interval * (count - 1) > availableMinutes) {
-        return "当前时间范围太短，无法生成这么多随机提醒。"
-    }
+private sealed interface ReminderFormValidationResult {
+    val message: String
 
-    return null
+    data class Valid(override val message: String) : ReminderFormValidationResult
+    data class Invalid(override val message: String) : ReminderFormValidationResult
+}
+
+private sealed interface ReminderRuleBuildResult {
+    data class Valid(val rule: ReminderRule) : ReminderRuleBuildResult
+    data class Invalid(val message: String) : ReminderRuleBuildResult
 }
 
 private fun parseClockMinutes(value: String): Int? {
