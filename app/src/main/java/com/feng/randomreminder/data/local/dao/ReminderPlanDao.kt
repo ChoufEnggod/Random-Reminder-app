@@ -181,4 +181,5 @@ object ReminderPlanStatus {
     const val TRIGGERED = "triggered"
     const val CANCELED = "canceled"
     const val SKIPPED = "skipped"
+    const val SNOOZED = "snoozed"
 }

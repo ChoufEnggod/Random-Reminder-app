@@ -45,6 +45,45 @@ class ReminderAlarmEligibilityTest {
     }
 
     @Test
+    fun snoozedPlanCanShowSnoozeNotification() {
+        assertTrue(
+            ReminderAlarmEligibility.shouldShowNotification(
+                reminder = reminder(),
+                plan = plan(status = ReminderPlanStatus.SNOOZED),
+                reminderId = "reminder-1",
+                planId = "plan-1",
+                isSnoozeAlarm = true
+            )
+        )
+    }
+
+    @Test
+    fun pausedReminderDoesNotShowSnoozeNotification() {
+        assertFalse(
+            ReminderAlarmEligibility.shouldShowNotification(
+                reminder = reminder(enabled = false),
+                plan = plan(status = ReminderPlanStatus.SNOOZED),
+                reminderId = "reminder-1",
+                planId = "plan-1",
+                isSnoozeAlarm = true
+            )
+        )
+    }
+
+    @Test
+    fun deletedReminderDoesNotShowSnoozeNotification() {
+        assertFalse(
+            ReminderAlarmEligibility.shouldShowNotification(
+                reminder = reminder(deletedAt = 200L),
+                plan = plan(status = ReminderPlanStatus.SNOOZED),
+                reminderId = "reminder-1",
+                planId = "plan-1",
+                isSnoozeAlarm = true
+            )
+        )
+    }
+
+    @Test
     fun canceledPlanDoesNotShowNotification() {
         assertFalse(
             ReminderAlarmEligibility.shouldShowNotification(

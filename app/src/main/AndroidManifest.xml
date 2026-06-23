@@ -25,6 +25,9 @@
         <receiver
             android:name="com.feng.randomreminder.notification.ReminderAlarmReceiver"
             android:exported="false" />
+        <receiver
+            android:name="com.feng.randomreminder.notification.ReminderActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

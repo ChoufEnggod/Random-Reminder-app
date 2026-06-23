@@ -117,6 +117,26 @@ class ReminderPlanRepositoryTest {
     }
 
     @Test
+    fun futurePlanFeedOnlyIncludesPendingPlans() = runTest {
+        val reminderDao = PlanFakeReminderDao()
+        val planDao = FakeReminderPlanDao()
+        val repository = createRepository(reminderDao, planDao)
+        reminderDao.insert(scheduledReminder())
+        planDao.insertAll(
+            listOf(
+                planRow(id = "pending", status = ReminderPlanStatus.PENDING, triggerAtMillis = todayStartMillis + 1_000L),
+                planRow(id = "triggered", status = ReminderPlanStatus.TRIGGERED, triggerAtMillis = todayStartMillis + 2_000L),
+                planRow(id = "skipped", status = ReminderPlanStatus.SKIPPED, triggerAtMillis = todayStartMillis + 3_000L),
+                planRow(id = "snoozed", status = ReminderPlanStatus.SNOOZED, triggerAtMillis = todayStartMillis + 4_000L)
+            )
+        )
+
+        val plans = repository.observeFuturePendingPlansForDate(today, nowMillis = todayStartMillis).first()
+
+        assertEquals(listOf("pending"), plans.map { it.id })
+    }
+
+    @Test
     fun compensationGenerationDoesNotDoubleExistingRandomPlans() = runTest {
         val reminderDao = PlanFakeReminderDao()
         val planDao = FakeReminderPlanDao()
@@ -414,6 +434,21 @@ class ReminderPlanRepositoryTest {
             createdAt = todayStartMillis,
             updatedAt = todayStartMillis,
             deletedAt = null
+        )
+
+    private fun planRow(
+        id: String,
+        status: String,
+        triggerAtMillis: Long
+    ): ReminderPlanEntity =
+        ReminderPlanEntity(
+            id = id,
+            reminderId = "reminder-1",
+            planDate = today.toString(),
+            triggerAtMillis = triggerAtMillis,
+            status = status,
+            createdAt = todayStartMillis,
+            updatedAt = todayStartMillis
         )
 }
 

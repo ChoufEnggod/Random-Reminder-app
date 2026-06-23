@@ -102,6 +102,94 @@ object ReminderScheduleDiagnostics {
             // Local JVM unit tests do not provide android.util.Log.
         }
     }
+
+    fun recordSnoozeScheduleAttempt(
+        planId: String,
+        reminderId: String,
+        snoozeUntilMillis: Long,
+        nowMillis: Long,
+        requestCode: Int,
+        notificationAllowed: Boolean,
+        reminderChannelAllowed: Boolean,
+        canScheduleExactAlarms: Boolean
+    ) {
+        try {
+            Log.i(
+                LogTag,
+                "snoozeScheduleAttempt=true, " +
+                    "reminderId=$reminderId, " +
+                    "planId=$planId, " +
+                    "snoozeUntilMillis=$snoozeUntilMillis, " +
+                    "nowMillis=$nowMillis, " +
+                    "remainingMillis=${snoozeUntilMillis - nowMillis}, " +
+                    "requestCode=$requestCode, " +
+                    "pendingIntentType=broadcast, " +
+                    "notificationPermissionGranted=$notificationAllowed, " +
+                    "channelEnabled=$reminderChannelAllowed, " +
+                    "canScheduleExactAlarms=$canScheduleExactAlarms"
+            )
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+    }
+
+    fun recordSnoozeAlarmRegistration(
+        planId: String,
+        reminderId: String,
+        snoozeUntilMillis: Long,
+        requestCode: Int,
+        pendingIntentType: String,
+        alarmApi: String,
+        canScheduleExactAlarms: Boolean,
+        notificationAllowed: Boolean,
+        reminderChannelAllowed: Boolean,
+        registered: Boolean,
+        skipReason: String? = null
+    ) {
+        val nowMillis = System.currentTimeMillis()
+        try {
+            Log.i(
+                LogTag,
+                "snoozeAlarmRegistration=true, " +
+                    "reminderId=$reminderId, " +
+                    "planId=$planId, " +
+                    "snoozeUntilMillis=$snoozeUntilMillis, " +
+                    "nowMillis=$nowMillis, " +
+                    "remainingMillis=${snoozeUntilMillis - nowMillis}, " +
+                    "requestCode=$requestCode, " +
+                    "pendingIntentType=$pendingIntentType, " +
+                    "alarmApi=$alarmApi, " +
+                    "canScheduleExactAlarms=$canScheduleExactAlarms, " +
+                    "notificationPermissionGranted=$notificationAllowed, " +
+                    "channelEnabled=$reminderChannelAllowed, " +
+                    "registered=$registered, " +
+                    "skipReason=${skipReason ?: "none"}"
+            )
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+    }
+
+    fun recordSnoozeReceiverEvent(
+        event: String,
+        reminderId: String?,
+        planId: String?,
+        requestCode: Int? = null,
+        skipReason: String? = null
+    ) {
+        try {
+            Log.i(
+                LogTag,
+                "snoozeReceiverEvent=$event, " +
+                    "reminderId=${reminderId.orEmpty()}, " +
+                    "planId=${planId.orEmpty()}, " +
+                    "requestCode=${requestCode ?: "none"}, " +
+                    "skipReason=${skipReason ?: "none"}"
+            )
+        } catch (_: RuntimeException) {
+            // Local JVM unit tests do not provide android.util.Log.
+        }
+    }
 }
 
 private fun ReminderScheduleReport.toDiagnosticText(): String =

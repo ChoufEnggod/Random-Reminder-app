@@ -9,12 +9,18 @@ object ReminderAlarmEligibility {
         reminder: ReminderEntity?,
         plan: ReminderPlanEntity?,
         reminderId: String,
-        planId: String
+        planId: String,
+        isSnoozeAlarm: Boolean = false
     ): Boolean {
         if (reminder == null || plan == null) return false
         if (reminder.id != reminderId || plan.id != planId) return false
         if (plan.reminderId != reminderId) return false
         if (!reminder.enabled || reminder.deletedAt != null) return false
-        return plan.status == ReminderPlanStatus.PENDING
+        return if (isSnoozeAlarm) {
+            plan.status == ReminderPlanStatus.SNOOZED ||
+                plan.status == ReminderPlanStatus.TRIGGERED
+        } else {
+            plan.status == ReminderPlanStatus.PENDING
+        }
     }
 }
