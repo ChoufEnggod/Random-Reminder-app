@@ -212,7 +212,10 @@ fun NavigationShell(
                     AppDestination.Home -> HomeScreen()
 
                     AppDestination.Reminders -> RemindersScreen(
-                        onCreateReminder = { safeNavigate(SecondaryDestination.CreateReminder) }
+                        onCreateReminder = { safeNavigate(SecondaryDestination.CreateReminder) },
+                        onOpenReminderDetail = {
+                            safeNavigate(SecondaryDestination.ReminderDetail)
+                        }
                     )
 
                     AppDestination.History -> HistoryScreen(
@@ -303,20 +306,11 @@ private fun SecondaryDestinationContent(
 ) {
     when (destination) {
         SecondaryDestination.CreateReminder -> EditorScreen(
-            mode = ReminderEditorMode.Create,
-            onOpenReminderDetail = {
-                safeNavigate(SecondaryDestination.ReminderDetail)
-            },
-            onOpenEditReminder = {
-                safeNavigate(SecondaryDestination.EditReminder)
-            }
+            mode = ReminderEditorMode.Create
         )
 
         SecondaryDestination.EditReminder -> EditorScreen(
-            mode = ReminderEditorMode.Edit,
-            onOpenReminderDetail = {
-                safeNavigate(SecondaryDestination.ReminderDetail)
-            }
+            mode = ReminderEditorMode.Edit
         )
 
         SecondaryDestination.ReminderDetail -> ReminderDetailScreen(

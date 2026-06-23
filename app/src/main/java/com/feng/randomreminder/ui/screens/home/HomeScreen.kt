@@ -17,7 +17,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.feng.randomreminder.ui.components.AppButton
-import com.feng.randomreminder.ui.components.AppCard
 import com.feng.randomreminder.ui.components.StatusBadge
 import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppRadius
@@ -109,7 +108,8 @@ fun HomeScreen(
 @Composable
 fun RemindersScreen(
     modifier: Modifier = Modifier,
-    onCreateReminder: () -> Unit = {}
+    onCreateReminder: () -> Unit = {},
+    onOpenReminderDetail: (String) -> Unit = {}
 ) {
     val createReminderAction = rememberUpdatedState(onCreateReminder)
     val reminderRules = remember {
@@ -136,24 +136,33 @@ fun RemindersScreen(
             shape = AppRadius.current.pillShape,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(text = "新建提醒")
+            Text(text = "+ 新建提醒")
         }
 
         reminderRules.forEach { rule ->
-            AppCard(
+            androidx.compose.material3.Card(
+                onClick = { onOpenReminderDetail(rule.id) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = AppRadius.current.largeShape
+                shape = AppRadius.current.largeShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
             ) {
-                Text(
-                    text = rule.title,
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = rule.summary,
-                    modifier = Modifier.padding(top = AppSpacing.current.small),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(
+                    modifier = Modifier.padding(AppSpacing.current.large)
+                ) {
+                    Text(
+                        text = rule.title,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = rule.summary,
+                        modifier = Modifier.padding(top = AppSpacing.current.small),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

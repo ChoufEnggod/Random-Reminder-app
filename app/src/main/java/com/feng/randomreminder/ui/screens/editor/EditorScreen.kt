@@ -1,93 +1,692 @@
 package com.feng.randomreminder.ui.screens.editor
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.feng.randomreminder.ui.components.AppButton
+import com.feng.randomreminder.ui.components.AppButtonVariant
 import com.feng.randomreminder.ui.components.AppCard
+import com.feng.randomreminder.ui.components.StatusBadge
+import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
+import kotlinx.coroutines.launch
 
 enum class ReminderEditorMode {
     Create,
     Edit
 }
 
+private enum class ReminderScheduleType {
+    Timed,
+    Random
+}
+
+private val RepeatRuleOptions = listOf("仅一次", "每天", "工作日", "周末", "每周")
+
+private enum class TimeField {
+    Fixed,
+    Start,
+    End
+}
+
+private data class ClockSelection(
+    val hour: Int,
+    val minute: Int
+)
+
 @Composable
 fun EditorScreen(
     modifier: Modifier = Modifier,
-    mode: ReminderEditorMode = ReminderEditorMode.Edit,
-    onOpenReminderDetail: () -> Unit = {},
-    onOpenEditReminder: () -> Unit = {}
+    mode: ReminderEditorMode = ReminderEditorMode.Edit
 ) {
     val title = when (mode) {
         ReminderEditorMode.Create -> "新建提醒"
         ReminderEditorMode.Edit -> "编辑提醒"
     }
     val actionText = when (mode) {
-        ReminderEditorMode.Create -> "保存占位提醒"
-        ReminderEditorMode.Edit -> "更新占位提醒"
+        ReminderEditorMode.Create -> "保存"
+        ReminderEditorMode.Edit -> "更新"
+    }
+    val stateKey = mode.name
+    var selectedTypeName by rememberSaveable(stateKey, "selectedType") {
+        mutableStateOf(ReminderScheduleType.Timed.name)
+    }
+    val selectedType = ReminderScheduleType.valueOf(selectedTypeName)
+    var reminderTitle by rememberSaveable(stateKey, "title") {
+        mutableStateOf(if (mode == ReminderEditorMode.Edit) "喝水提醒" else "")
+    }
+    var reminderContent by rememberSaveable(stateKey, "content") {
+        mutableStateOf(if (mode == ReminderEditorMode.Edit) "保持饮水节奏，避免久坐忘记补水。" else "")
+    }
+    var repeatRule by rememberSaveable(stateKey, "repeatRule") { mutableStateOf("每天") }
+    var showRepeatRuleDialog by rememberSaveable(stateKey, "repeatDialog") { mutableStateOf(false) }
+    var fixedTime by rememberSaveable(stateKey, "fixedTime") { mutableStateOf("09:00") }
+    var startTime by rememberSaveable(stateKey, "startTime") { mutableStateOf("09:00") }
+    var endTime by rememberSaveable(stateKey, "endTime") { mutableStateOf("18:00") }
+    var timeFieldName by rememberSaveable(stateKey, "timeField") { mutableStateOf<String?>(null) }
+    var randomCount by rememberSaveable(stateKey, "randomCount") { mutableStateOf("3") }
+    var minInterval by rememberSaveable(stateKey, "minInterval") { mutableStateOf("30") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val showMessage: (String) -> Unit = { message ->
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+    val validateForm = {
+        validateReminderForm(
+            selectedType = selectedType,
+            title = reminderTitle,
+            startTime = startTime,
+            endTime = endTime,
+            randomCount = randomCount,
+            minInterval = minInterval
+        )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(AppSpacing.current.extraLarge),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.large)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium
+    if (showRepeatRuleDialog) {
+        RepeatRuleDialog(
+            selectedRule = repeatRule,
+            onDismiss = { showRepeatRuleDialog = false },
+            onSelect = { rule ->
+                repeatRule = rule
+                showRepeatRuleDialog = false
+            }
         )
+    }
+    val activeTimeField = timeFieldName?.let { TimeField.valueOf(it) }
+    if (activeTimeField != null) {
+        val currentValue = when (activeTimeField) {
+            TimeField.Fixed -> fixedTime
+            TimeField.Start -> startTime
+            TimeField.End -> endTime
+        }
+        val fieldTitle = when (activeTimeField) {
+            TimeField.Fixed -> "固定时间"
+            TimeField.Start -> "开始时间"
+            TimeField.End -> "结束时间"
+        }
+        TimePickerDialog(
+            title = fieldTitle,
+            value = currentValue,
+            onDismiss = { timeFieldName = null },
+            onConfirm = { selectedTime ->
+                when (activeTimeField) {
+                    TimeField.Fixed -> fixedTime = selectedTime
+                    TimeField.Start -> startTime = selectedTime
+                    TimeField.End -> endTime = selectedTime
+                }
+                timeFieldName = null
+            }
+        )
+    }
 
-        AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(AppSpacing.current.extraLarge),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.large)
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
-            ) {
+            item {
                 Text(
-                    text = "提醒内容",
-                    style = MaterialTheme.typography.titleMedium
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium
                 )
-                Text(
-                    text = "这里保留为界面占位，不保存真实数据。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                AppButton(
-                    onClick = {},
-                    shape = AppRadius.current.pillShape,
-                    modifier = Modifier.fillMaxWidth()
+            }
+
+            item {
+                AppCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AppRadius.current.largeShape
                 ) {
-                    Text(text = actionText)
-                }
-                AppButton(
-                    onClick = onOpenReminderDetail,
-                    shape = AppRadius.current.pillShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(text = "查看提醒详情")
-                }
-                if (mode == ReminderEditorMode.Create) {
-                    AppButton(
-                        onClick = onOpenEditReminder,
-                        shape = AppRadius.current.pillShape,
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
                     ) {
-                        Text(text = "进入编辑提醒")
+                        Text(
+                            text = "提醒类型",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+                        ) {
+                            ModeChip(
+                                text = "定时提醒",
+                                selected = selectedType == ReminderScheduleType.Timed,
+                                onClick = { selectedTypeName = ReminderScheduleType.Timed.name }
+                            )
+                            ModeChip(
+                                text = "随机提醒",
+                                selected = selectedType == ReminderScheduleType.Random,
+                                onClick = { selectedTypeName = ReminderScheduleType.Random.name }
+                            )
+                        }
+
+                        ReminderBaseFields(
+                            title = reminderTitle,
+                            onTitleChange = { reminderTitle = it },
+                            content = reminderContent,
+                            onContentChange = { reminderContent = it },
+                            repeatRule = repeatRule,
+                            onRepeatRuleClick = { showRepeatRuleDialog = true }
+                        )
+
+                        when (selectedType) {
+                            ReminderScheduleType.Timed -> TimedReminderFields(
+                                fixedTime = fixedTime,
+                                onFixedTimeClick = { timeFieldName = TimeField.Fixed.name }
+                            )
+
+                            ReminderScheduleType.Random -> RandomReminderFields(
+                                startTime = startTime,
+                                onStartTimeClick = { timeFieldName = TimeField.Start.name },
+                                endTime = endTime,
+                                onEndTimeClick = { timeFieldName = TimeField.End.name },
+                                randomCount = randomCount,
+                                onRandomCountChange = { randomCount = it },
+                                minInterval = minInterval,
+                                onMinIntervalChange = { minInterval = it }
+                            )
+                        }
+
+                        AppButton(
+                            onClick = {
+                                showMessage(validateForm() ?: "表单校验通过，等待接入保存功能。")
+                            },
+                            shape = AppRadius.current.pillShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(text = actionText)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ModeChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(text = text) },
+        shape = AppRadius.current.pillShape
+    )
+}
+
+@Composable
+private fun ReminderBaseFields(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    content: String,
+    onContentChange: (String) -> Unit,
+    repeatRule: String,
+    onRepeatRuleClick: () -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+    ) {
+        EditorTextField(
+            value = title,
+            onValueChange = onTitleChange,
+            label = "标题"
+        )
+        EditorTextField(
+            value = content,
+            onValueChange = onContentChange,
+            label = "内容",
+            minLines = 3
+        )
+        RepeatRuleRow(
+            value = repeatRule,
+            onClick = onRepeatRuleClick
+        )
+    }
+}
+
+@Composable
+private fun TimedReminderFields(
+    fixedTime: String,
+    onFixedTimeClick: () -> Unit
+) {
+    SelectionRow(
+        label = "固定时间",
+        value = fixedTime,
+        onClick = onFixedTimeClick
+    )
+}
+
+@Composable
+private fun RandomReminderFields(
+    startTime: String,
+    onStartTimeClick: () -> Unit,
+    endTime: String,
+    onEndTimeClick: () -> Unit,
+    randomCount: String,
+    onRandomCountChange: (String) -> Unit,
+    minInterval: String,
+    onMinIntervalChange: (String) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+    ) {
+        Text(
+            text = "随机提醒只显示时间范围和次数，不展示具体触发时间。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SelectionRow(
+            label = "开始时间",
+            value = startTime,
+            onClick = onStartTimeClick
+        )
+        SelectionRow(
+            label = "结束时间",
+            value = endTime,
+            onClick = onEndTimeClick
+        )
+        EditorTextField(
+            value = randomCount,
+            onValueChange = onRandomCountChange,
+            label = "随机次数",
+            keyboardType = KeyboardType.Number
+        )
+        EditorTextField(
+            value = minInterval,
+            onValueChange = onMinIntervalChange,
+            label = "最小间隔（分钟）",
+            keyboardType = KeyboardType.Number
+        )
+    }
+}
+
+@Composable
+private fun RepeatRuleRow(
+    value: String,
+    onClick: () -> Unit
+) {
+    SelectionRow(
+        label = "重复规则",
+        value = value,
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun SelectionRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = AppSpacing.current.medium),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.current.small),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "›",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimePickerDialog(
+    title: String,
+    value: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val initialSelection = remember(value) {
+        roundClockSelectionToFiveMinutes(value)
+    }
+    var selectedHour by rememberSaveable(value, "hour") {
+        mutableStateOf(initialSelection.hour)
+    }
+    var selectedMinute by rememberSaveable(value, "minute") {
+        mutableStateOf(initialSelection.minute)
+    }
+    val displayTime = formatClockTime(selectedHour, selectedMinute)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = AppRadius.current.extraLargeShape,
+        title = { Text(text = title) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = displayTime,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        AppSpacing.current.medium,
+                        Alignment.CenterHorizontally
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TimeWheelColumn(
+                        label = "小时",
+                        values = (0..23).toList(),
+                        selectedValue = selectedHour,
+                        onSelect = { selectedHour = it }
+                    )
+                    TimeWheelColumn(
+                        label = "分钟",
+                        values = (0..55 step 5).toList(),
+                        selectedValue = selectedMinute,
+                        onSelect = { selectedMinute = it }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(displayTime) }) {
+                Text(text = "确定")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "取消")
+            }
+        }
+    )
+}
+
+@Composable
+private fun TimeWheelColumn(
+    label: String,
+    values: List<Int>,
+    selectedValue: Int,
+    onSelect: (Int) -> Unit
+) {
+    val selectedIndex = values.indexOf(selectedValue).coerceAtLeast(0)
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = selectedIndex.coerceAtMost(values.lastIndex)
+    )
+
+    Column(
+        modifier = Modifier.width(104.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            shape = AppRadius.current.extraLargeShape,
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .height(180.dp)
+                    .padding(
+                        horizontal = AppSpacing.current.small,
+                        vertical = AppSpacing.current.small
+                    ),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.extraSmall)
+            ) {
+                items(
+                    items = values,
+                    key = { value -> "$label-$value" }
+                ) { value ->
+                    TimeWheelItem(
+                        value = value,
+                        selected = value == selectedValue,
+                        onClick = { onSelect(value) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeWheelItem(
+    value: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val itemColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val textColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = AppRadius.current.pillShape,
+        color = itemColor
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = AppSpacing.current.small),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = value.toClockPart(),
+                style = MaterialTheme.typography.titleMedium,
+                color = textColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun RepeatRuleDialog(
+    selectedRule: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = AppRadius.current.extraLargeShape,
+        title = { Text(text = "重复规则") },
+        text = {
+            Column {
+                RepeatRuleOptions.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(option) }
+                            .padding(vertical = AppSpacing.current.medium),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = option,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        if (option == selectedRule) {
+                            Text(
+                                text = "已选",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "关闭")
+            }
+        }
+    )
+}
+
+@Composable
+private fun EditorTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    minLines: Int = 1,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        label = { Text(text = label) },
+        placeholder = if (placeholder == null) {
+            null
+        } else {
+            { Text(text = placeholder) }
+        },
+        minLines = minLines,
+        shape = AppRadius.current.largeShape,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        singleLine = minLines == 1
+    )
+}
+
+private fun validateReminderForm(
+    selectedType: ReminderScheduleType,
+    title: String,
+    startTime: String,
+    endTime: String,
+    randomCount: String,
+    minInterval: String
+): String? {
+    if (title.isBlank()) {
+        return "请输入提醒标题。"
+    }
+
+    if (selectedType == ReminderScheduleType.Timed) {
+        return null
+    }
+
+    val startMinutes = parseClockMinutes(startTime)
+    val endMinutes = parseClockMinutes(endTime)
+    if (startMinutes == null || endMinutes == null || startMinutes >= endMinutes) {
+        return "结束时间必须晚于开始时间。"
+    }
+
+    val count = randomCount.toIntOrNull()
+    if (count == null || count < 1) {
+        return "随机次数至少为 1 次。"
+    }
+
+    val interval = minInterval.toIntOrNull()
+    val availableMinutes = endMinutes - startMinutes
+    if (interval == null || interval < 1 || interval * (count - 1) > availableMinutes) {
+        return "当前时间范围太短，无法生成这么多随机提醒。"
+    }
+
+    return null
+}
+
+private fun parseClockMinutes(value: String): Int? {
+    val parts = value.trim().split(":")
+    if (parts.size != 2) {
+        return null
+    }
+    val hour = parts[0].toIntOrNull() ?: return null
+    val minute = parts[1].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) {
+        return null
+    }
+    return hour * 60 + minute
+}
+
+private fun roundClockSelectionToFiveMinutes(value: String): ClockSelection {
+    val parsedMinutes = parseClockMinutes(value) ?: 9 * 60
+    val rawHour = parsedMinutes / 60
+    val rawMinute = parsedMinutes % 60
+    val roundedMinute = ((rawMinute + 2) / 5) * 5
+    val hourCarry = if (roundedMinute == 60) 1 else 0
+    return ClockSelection(
+        hour = (rawHour + hourCarry) % 24,
+        minute = if (roundedMinute == 60) 0 else roundedMinute
+    )
+}
+
+private fun formatClockTime(hour: Int, minute: Int): String {
+    return "${hour.coerceIn(0, 23).toClockPart()}:${minute.coerceIn(0, 55).toClockPart()}"
+}
+
+private fun Int.toClockPart(): String {
+    return "%02d".format(this)
 }
 
 @Composable
@@ -114,22 +713,75 @@ fun ReminderDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
             ) {
                 Text(
-                    text = "占位提醒",
+                    text = "喝水提醒",
                     style = MaterialTheme.typography.titleMedium
                 )
-                Text(
-                    text = "当前为提醒详情占位，不包含真实提醒数据。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                DetailRow(label = "内容", value = "保持饮水节奏，避免久坐忘记补水。")
+                DetailRow(label = "提醒类型", value = "随机提醒")
+                DetailRow(label = "重复规则", value = "每天")
+                DetailRow(label = "时间范围", value = "全天 · 5 次提醒")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "状态",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    StatusBadge(
+                        text = "启用中",
+                        tone = StatusBadgeTone.Success
+                    )
+                }
                 AppButton(
                     onClick = onOpenEditReminder,
                     shape = AppRadius.current.pillShape,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "编辑提醒")
+                    Text(text = "编辑")
+                }
+                AppButton(
+                    onClick = {},
+                    shape = AppRadius.current.pillShape,
+                    variant = AppButtonVariant.Outline,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "暂停")
+                }
+                AppButton(
+                    onClick = {},
+                    shape = AppRadius.current.pillShape,
+                    variant = AppButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "删除")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DetailRow(
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
