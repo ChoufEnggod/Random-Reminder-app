@@ -1,5 +1,6 @@
 package com.feng.randomreminder.data.repository
 
+import com.feng.randomreminder.domain.model.AlertMode
 import com.feng.randomreminder.domain.model.ReminderRule
 
 data class ReminderRecord(
@@ -7,6 +8,7 @@ data class ReminderRecord(
     val title: String,
     val content: String,
     val rule: ReminderRule,
+    val alertMode: AlertMode,
     val createdAt: Long,
     val updatedAt: Long
 )

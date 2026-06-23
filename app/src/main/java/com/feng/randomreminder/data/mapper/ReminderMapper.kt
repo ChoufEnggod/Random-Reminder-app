@@ -2,6 +2,7 @@ package com.feng.randomreminder.data.mapper
 
 import com.feng.randomreminder.data.local.entity.ReminderEntity
 import com.feng.randomreminder.data.repository.ReminderRecord
+import com.feng.randomreminder.domain.model.AlertMode
 import com.feng.randomreminder.domain.model.RandomReminderRule
 import com.feng.randomreminder.domain.model.ReminderRule
 import com.feng.randomreminder.domain.model.ReminderType
@@ -31,7 +32,8 @@ fun ReminderRule.toEntity(
             enabled = isEnabled,
             createdAt = createdAt,
             updatedAt = updatedAt,
-            deletedAt = deletedAt
+            deletedAt = deletedAt,
+            alertMode = alertMode.name
         )
 
         is RandomReminderRule -> ReminderEntity(
@@ -48,12 +50,14 @@ fun ReminderRule.toEntity(
             enabled = isEnabled,
             createdAt = createdAt,
             updatedAt = updatedAt,
-            deletedAt = deletedAt
+            deletedAt = deletedAt,
+            alertMode = alertMode.name
         )
     }
 
 fun ReminderEntity.toRecord(): ReminderRecord {
     val repeat = repeatRule.toRepeatRule()
+    val mode = alertMode.toAlertMode()
     val rule = when (reminderType) {
         ReminderType.RANDOM.name -> RandomReminderRule(
             id = id,
@@ -63,7 +67,8 @@ fun ReminderEntity.toRecord(): ReminderRecord {
             triggerCount = randomCount ?: 0,
             minIntervalMinutes = minIntervalMinutes ?: 0,
             repeatRule = repeat,
-            isEnabled = enabled
+            isEnabled = enabled,
+            alertMode = mode
         )
 
         else -> ScheduledReminderRule(
@@ -71,7 +76,8 @@ fun ReminderEntity.toRecord(): ReminderRecord {
             title = title,
             triggerTime = TimeOfDay.fromMinuteOfDay(fixedTime ?: 0),
             repeatRule = repeat,
-            isEnabled = enabled
+            isEnabled = enabled,
+            alertMode = mode
         )
     }
 
@@ -80,10 +86,14 @@ fun ReminderEntity.toRecord(): ReminderRecord {
         title = title,
         content = content,
         rule = rule,
+        alertMode = mode,
         createdAt = createdAt,
         updatedAt = updatedAt
     )
 }
+
+private fun String.toAlertMode(): AlertMode =
+    AlertMode.entries.firstOrNull { it.name == this } ?: AlertMode.NORMAL
 
 private fun RepeatRule.toStorageValue(): String =
     when (this) {

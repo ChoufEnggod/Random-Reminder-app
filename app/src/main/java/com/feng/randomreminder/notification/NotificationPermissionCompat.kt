@@ -13,6 +13,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 object NotificationPermissionCompat {
+    private val ReminderChannelIds = listOf(
+        ReminderNotificationConfig.ReminderChannelNormalId,
+        ReminderNotificationConfig.ReminderChannelVibrateId,
+        ReminderNotificationConfig.ReminderChannelRingingId
+    )
+
     fun hasNotificationPermission(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -29,16 +35,20 @@ object NotificationPermissionCompat {
         return alarmManager?.canScheduleExactAlarms() == true
     }
 
-    fun isReminderChannelEnabled(context: Context): Boolean {
+    fun isReminderChannelEnabled(
+        context: Context,
+        channelId: String? = null
+    ): Boolean {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
 
         val notificationManager = context.getSystemService(NotificationManager::class.java)
             ?: return false
-        val channel = notificationManager.getNotificationChannel(
-            ReminderNotificationConfig.ReminderChannelId
-        ) ?: return true
-        return channel.importance != NotificationManager.IMPORTANCE_NONE
+        val ids = channelId?.let(::listOf) ?: ReminderChannelIds
+        return ids.any { id ->
+            val channel = notificationManager.getNotificationChannel(id) ?: return@any true
+            channel.importance != NotificationManager.IMPORTANCE_NONE
+        }
     }
 
     fun notificationSettingsIntent(context: Context): Intent =

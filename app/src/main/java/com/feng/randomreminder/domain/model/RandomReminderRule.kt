@@ -8,7 +8,8 @@ data class RandomReminderRule(
     val triggerCount: Int,
     val minIntervalMinutes: Int,
     override val repeatRule: RepeatRule,
-    override val isEnabled: Boolean
+    override val isEnabled: Boolean,
+    override val alertMode: AlertMode = AlertMode.NORMAL
 ) : ReminderRule {
     override val type: ReminderType = ReminderType.RANDOM
 }

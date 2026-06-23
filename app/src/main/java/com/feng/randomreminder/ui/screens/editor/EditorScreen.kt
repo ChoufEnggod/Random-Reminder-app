@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.feng.randomreminder.data.repository.ReminderRecord
+import com.feng.randomreminder.domain.model.AlertMode
 import com.feng.randomreminder.domain.model.RandomReminderRule
 import com.feng.randomreminder.domain.model.ReminderRule
 import com.feng.randomreminder.domain.model.ReminderType
@@ -85,6 +86,11 @@ internal data class ReminderEditorDefaultTimes(
 )
 
 private val RepeatRuleOptions = listOf("仅一次", "每天", "工作日", "周末", "每周")
+private val AlertModeOptions = listOf(
+    AlertMode.NORMAL,
+    AlertMode.VIBRATE,
+    AlertMode.RING_AND_VIBRATE
+)
 private val WeekdayOptions = listOf(
     WeekdayOption(dayOfWeek = 1, label = "周一"),
     WeekdayOption(dayOfWeek = 2, label = "周二"),
@@ -168,6 +174,10 @@ fun EditorScreen(
     var repeatRule by rememberSaveable(stateKey, "repeatRule") {
         mutableStateOf(initialRule?.repeatRule?.toEditorDisplayText() ?: "每天")
     }
+    var selectedAlertModeName by rememberSaveable(stateKey, "alertMode") {
+        mutableStateOf((initialRule?.alertMode ?: AlertMode.NORMAL).name)
+    }
+    val selectedAlertMode = selectedAlertModeName.toAlertMode()
     var weeklyDayOfWeek by rememberSaveable(stateKey, "weeklyDayOfWeek") {
         mutableStateOf(initialWeeklyDayOfWeek)
     }
@@ -223,6 +233,7 @@ fun EditorScreen(
             minInterval = minInterval,
             weeklyDayOfWeek = weeklyDayOfWeek,
             isEnabled = reminderEnabled,
+            alertMode = selectedAlertMode,
             now = LocalTime.now()
         )
     }
@@ -319,6 +330,10 @@ fun EditorScreen(
                             onContentChange = { reminderContent = it },
                             repeatRule = repeatRule.toEditorDisplayValue(weeklyDayOfWeek),
                             onRepeatRuleClick = { showRepeatRuleDialog = true }
+                        )
+                        AlertModeFields(
+                            selectedAlertMode = selectedAlertMode,
+                            onSelect = { selectedAlertModeName = it.name }
                         )
 
                         if (repeatRule == "每周") {
@@ -520,6 +535,32 @@ private fun RandomReminderFields(
             label = "最小间隔（分钟）",
             keyboardType = KeyboardType.Number
         )
+    }
+}
+
+@Composable
+private fun AlertModeFields(
+    selectedAlertMode: AlertMode,
+    onSelect: (AlertMode) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+    ) {
+        Text(
+            text = "提醒方式",
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+        ) {
+            AlertModeOptions.forEach { option ->
+                ModeChip(
+                    text = option.toEditorDisplayText(),
+                    selected = selectedAlertMode == option,
+                    onClick = { onSelect(option) }
+                )
+            }
+        }
     }
 }
 
@@ -923,6 +964,7 @@ internal fun validateReminderForm(
     minInterval: String,
     weeklyDayOfWeek: Int = 1,
     isEnabled: Boolean,
+    alertMode: AlertMode = AlertMode.NORMAL,
     now: LocalTime = LocalTime.now()
 ): ReminderFormValidationResult {
     if (title.isBlank()) {
@@ -937,6 +979,7 @@ internal fun validateReminderForm(
             fixedTime = fixedTime,
             weeklyDayOfWeek = weeklyDayOfWeek,
             isEnabled = isEnabled,
+            alertMode = alertMode,
             now = now
         )
 
@@ -949,7 +992,8 @@ internal fun validateReminderForm(
             randomCount = randomCount,
             minInterval = minInterval,
             weeklyDayOfWeek = weeklyDayOfWeek,
-            isEnabled = isEnabled
+            isEnabled = isEnabled,
+            alertMode = alertMode
         )
     }
 
@@ -977,6 +1021,7 @@ internal fun buildScheduledReminderRule(
     fixedTime: String,
     weeklyDayOfWeek: Int = 1,
     isEnabled: Boolean,
+    alertMode: AlertMode = AlertMode.NORMAL,
     now: LocalTime = LocalTime.now()
 ): ReminderRuleBuildResult {
     val triggerTime = fixedTime.toTimeOfDay()
@@ -996,7 +1041,8 @@ internal fun buildScheduledReminderRule(
             title = title.trim(),
             triggerTime = triggerTime,
             repeatRule = domainRepeatRule,
-            isEnabled = isEnabled
+            isEnabled = isEnabled,
+            alertMode = alertMode
         )
     )
 }
@@ -1010,7 +1056,8 @@ internal fun buildRandomReminderRule(
     randomCount: String,
     minInterval: String,
     weeklyDayOfWeek: Int = 1,
-    isEnabled: Boolean
+    isEnabled: Boolean,
+    alertMode: AlertMode = AlertMode.NORMAL
 ): ReminderRuleBuildResult {
     val start = startTime.toTimeOfDay()
         ?: return ReminderRuleBuildResult.Invalid("时间格式无效。")
@@ -1026,7 +1073,8 @@ internal fun buildRandomReminderRule(
         triggerCount = count,
         minIntervalMinutes = interval,
         repeatRule = repeatRule.toDomainRepeatRule(weeklyDayOfWeek),
-        isEnabled = isEnabled
+        isEnabled = isEnabled,
+        alertMode = alertMode
     )
 
     val validationResult = RandomReminderValidator().validate(
@@ -1067,6 +1115,9 @@ private fun String.toDomainRepeatRule(weeklyDayOfWeek: Int): RepeatRule =
         "每周" -> RepeatRule.Weekly(setOf(weeklyDayOfWeek.coerceIn(1, 7)))
         else -> RepeatRule.Daily
     }
+
+private fun String.toAlertMode(): AlertMode =
+    AlertMode.entries.firstOrNull { it.name == this } ?: AlertMode.NORMAL
 
 private fun ReminderEditorMode.formRuleId(): String =
     when (this) {
@@ -1185,6 +1236,13 @@ private fun RepeatRule.toDetailRepeatText(): String =
         }
     }
 
+private fun AlertMode.toEditorDisplayText(): String =
+    when (this) {
+        AlertMode.NORMAL -> "普通"
+        AlertMode.VIBRATE -> "震动"
+        AlertMode.RING_AND_VIBRATE -> "响铃 + 震动"
+    }
+
 @Composable
 fun ReminderDetailScreen(
     modifier: Modifier = Modifier,
@@ -1298,6 +1356,7 @@ fun ReminderDetailScreen(
                     }
                 )
                 DetailRow(label = "重复规则", value = rule.repeatRule.toDetailRepeatText())
+                DetailRow(label = "提醒方式", value = rule.alertMode.toEditorDisplayText())
                 DetailRow(label = "时间规则", value = timeRuleText)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
