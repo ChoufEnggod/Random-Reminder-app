@@ -1,5 +1,36 @@
 # Development Log
 
+## Commit: 23191f1
+- Message: chore: clean reminder list states
+- 子项目/阶段: UI 项目 / 空状态与分隔线收尾
+- 主要内容: 清理历史页虚假预览数据；历史页记录 / 统计页显示真实空状态；历史详情替换为未接入通知历史时的空状态说明。
+- 主要文件:
+  - app/src/main/java/com/feng/randomreminder/ui/screens/history/HistoryScreen.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 当前作用是移除历史页 mock 预览，保留 UI 空状态；未接入 AlarmManager、系统通知、通知权限、开机恢复或真实历史统计图。
+
+## Commit: d205cf5
+- Message: feat: add local reminder persistence
+- 子项目/阶段: Data 子项目 / 本地保存与软删除
+- 主要内容: 接入 Room 本地数据层；新增 ReminderEntity、Dao、Database、Mapper、Repository 和仓库单元测试；支持新建提醒保存、提醒列表读取真实数据、提醒详情读取真实数据、编辑提醒更新、软删除提醒、删除后列表刷新和重启后数据保留；提醒页与今日页改为使用真实提醒列表并显示空状态 / 分隔线。
+- 主要文件:
+  - build.gradle.kts
+  - app/build.gradle.kts
+  - app/src/main/java/com/feng/randomreminder/data/local/dao/ReminderDao.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/database/AppDatabase.kt
+  - app/src/main/java/com/feng/randomreminder/data/local/entity/ReminderEntity.kt
+  - app/src/main/java/com/feng/randomreminder/data/mapper/ReminderMapper.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderRecord.kt
+  - app/src/main/java/com/feng/randomreminder/data/repository/ReminderRepository.kt
+  - app/src/main/java/com/feng/randomreminder/ui/navigation/NavigationShell.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/editor/EditorScreen.kt
+  - app/src/main/java/com/feng/randomreminder/ui/screens/home/HomeScreen.kt
+  - app/src/test/java/com/feng/randomreminder/data/repository/ReminderRepositoryTest.kt
+- 测试状态: 提交前已执行 `.\gradlew.bat testDebugUnitTest` 和 `.\gradlew.bat :app:compileDebugKotlin`，均 BUILD SUCCESSFUL；存在 Android Gradle Plugin 对 compileSdk 35 的兼容性警告。
+- 当前 git status: clean
+- 备注: 当前作用是保存 Data 本地持久化与软删除稳定状态；未接入 AlarmManager、系统通知、通知权限、开机恢复或真实历史统计图。
+
 ## Commit: 10b6361
 - Message: docs: update todo for history statistics
 - 子项目/阶段: 文档 / TODO
