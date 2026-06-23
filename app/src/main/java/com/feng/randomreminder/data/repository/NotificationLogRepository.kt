@@ -62,6 +62,22 @@ class NotificationLogRepository(
         return log.toRecord()
     }
 
+    suspend fun recordMissed(
+        reminder: ReminderEntity,
+        plan: ReminderPlanEntity,
+        recordedAtMillis: Long = clock()
+    ): NotificationLogRecord {
+        val log = reminder.toLogEntity(
+            plan = plan,
+            action = NotificationLogAction.MISSED,
+            triggeredAtMillis = plan.triggerAtMillis,
+            actionAtMillis = recordedAtMillis,
+            snoozeUntilMillis = null
+        )
+        notificationLogDao.insert(log)
+        return log.toRecord()
+    }
+
     private fun ReminderEntity.toLogEntity(
         plan: ReminderPlanEntity,
         action: String,

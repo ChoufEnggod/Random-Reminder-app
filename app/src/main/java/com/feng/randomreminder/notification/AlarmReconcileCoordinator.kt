@@ -1,13 +1,18 @@
 package com.feng.randomreminder.notification
 
 import com.feng.randomreminder.data.local.entity.ReminderPlanEntity
+import com.feng.randomreminder.history.MissedReminderReconciler
 
 class AlarmReconcileCoordinator(
     private val getPendingPlans: suspend () -> List<ReminderPlanEntity>,
     private val pendingPlanReconciler: PendingPlanAlarmReconciler,
-    private val snoozeAlarmReconciler: SnoozeAlarmReconciler
+    private val snoozeAlarmReconciler: SnoozeAlarmReconciler,
+    private val missedReminderReconciler: MissedReminderReconciler? = null
 ) {
     suspend fun reconcile(): AlarmReconcileResult {
+        missedReminderReconciler?.reconcile(
+            overdueGraceMillis = PendingPlanAlarmReconciler.OverdueGraceMillis
+        )
         val planResult = pendingPlanReconciler.reconcile(getPendingPlans())
         val snoozeResult = snoozeAlarmReconciler.reconcile()
         return AlarmReconcileResult(

@@ -134,8 +134,13 @@ private fun HistoryLogCard(
             )
             Text(
                 text = buildString {
-                    append("触发 ")
-                    append(log.triggeredAtMillis.toTimeText())
+                    if (log.action == NotificationLogAction.MISSED) {
+                        append("原定 ")
+                        append((log.scheduledAtMillis ?: log.triggeredAtMillis).toTimeText())
+                    } else {
+                        append("触发 ")
+                        append(log.triggeredAtMillis.toTimeText())
+                    }
                     if (log.action == NotificationLogAction.SNOOZED && log.snoozeUntilMillis != null) {
                         append(" · 稍后到 ")
                         append(log.snoozeUntilMillis.toTimeText())
@@ -202,6 +207,7 @@ private fun String.toActionText(): String =
         NotificationLogAction.COMPLETED -> "已完成"
         NotificationLogAction.SKIPPED -> "已跳过"
         NotificationLogAction.SNOOZED -> "已稍后"
+        NotificationLogAction.MISSED -> "已错过"
         else -> this
     }
 

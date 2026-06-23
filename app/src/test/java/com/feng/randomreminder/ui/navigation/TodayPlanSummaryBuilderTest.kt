@@ -158,6 +158,25 @@ class TodayPlanSummaryBuilderTest {
         assertFalse(summaries.single { it.isSnoozed }.isPending)
     }
 
+    @Test
+    fun missedOrExpiredPendingPlanIsNotShownToday() {
+        val summaries = buildTodayPlanSummaries(
+            reminders = listOf(reminder()),
+            plans = listOf(plan(triggerAtMillis = 1_000L)),
+            notificationLogs = listOf(
+                log(
+                    action = NotificationLogAction.MISSED,
+                    eventAtMillis = 2_000L
+                )
+            ),
+            planDate = PlanDate,
+            nowMillis = 3_000L,
+            zoneId = zoneId
+        )
+
+        assertTrue(summaries.isEmpty())
+    }
+
     private fun reminder(
         id: String = "reminder-1",
         enabled: Boolean = true

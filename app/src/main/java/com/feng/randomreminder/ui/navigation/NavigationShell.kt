@@ -72,6 +72,7 @@ import com.feng.randomreminder.notification.ReminderPermissionState
 import com.feng.randomreminder.notification.ReminderScheduleResult
 import com.feng.randomreminder.notification.AndroidReminderSnoozeScheduler
 import com.feng.randomreminder.notification.SnoozeAlarmReconciler
+import com.feng.randomreminder.history.MissedReminderReconciler
 import com.feng.randomreminder.permission.FirstLaunchPermissionGuidanceAction
 import com.feng.randomreminder.permission.FirstLaunchPermissionGuidanceStore
 import com.feng.randomreminder.permission.handleFirstLaunchPermissionGuidanceAction
@@ -169,6 +170,29 @@ fun NavigationShell(
             getReminder = { reminderId -> database.reminderDao().getById(reminderId) },
             getPlan = { planId -> database.reminderPlanDao().getById(planId) },
             snoozeScheduler = AndroidReminderSnoozeScheduler(context.applicationContext)
+        )
+    }
+    val missedReminderReconciler = remember(context) {
+        MissedReminderReconciler(
+            getTodayPendingPlans = {
+                database.reminderPlanDao().getPendingPlansByDateAfter(
+                    planDate = LocalDate.now().toString(),
+                    pendingStatus = ReminderPlanStatus.PENDING,
+                    nowMillis = Long.MIN_VALUE
+                )
+            },
+            getLogs = { notificationLogRepository.getLogs() },
+            getReminder = { reminderId -> database.reminderDao().getById(reminderId) },
+            recordMissed = { reminder, plan, recordedAtMillis ->
+                notificationLogRepository.recordMissed(reminder, plan, recordedAtMillis)
+            },
+            markPlanSkipped = { planId, updatedAt ->
+                database.reminderPlanDao().markPlanStatus(
+                    id = planId,
+                    status = ReminderPlanStatus.SKIPPED,
+                    updatedAt = updatedAt
+                )
+            }
         )
     }
     val firstLaunchGuidanceStore = remember(context) {
@@ -302,6 +326,7 @@ fun NavigationShell(
 
     LaunchedEffect(selectedMainPage) {
         if (pagerPages[selectedMainPage].destination == AppDestination.Home) {
+            missedReminderReconciler.reconcile()
             snoozeAlarmReconciler.reconcile()
         }
     }

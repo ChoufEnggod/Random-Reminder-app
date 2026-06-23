@@ -6,6 +6,7 @@ import android.content.Intent
 import com.feng.randomreminder.data.local.dao.ReminderPlanStatus
 import com.feng.randomreminder.data.local.database.AppDatabase
 import com.feng.randomreminder.data.repository.NotificationLogRepository
+import com.feng.randomreminder.history.MissedReminderReconciler
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +63,32 @@ class ReminderBootReceiver : BroadcastReceiver() {
                         },
                         getPlan = { planId -> database.reminderPlanDao().getById(planId) },
                         snoozeScheduler = AndroidReminderSnoozeScheduler(appContext),
+                        clock = { nowMillis }
+                    ),
+                    missedReminderReconciler = MissedReminderReconciler(
+                        getTodayPendingPlans = {
+                            database.reminderPlanDao().getPendingPlansByDateAfter(
+                                planDate = today,
+                                pendingStatus = ReminderPlanStatus.PENDING,
+                                nowMillis = Long.MIN_VALUE
+                            )
+                        },
+                        getLogs = { notificationLogRepository.getLogs() },
+                        getReminder = { reminderId -> database.reminderDao().getById(reminderId) },
+                        recordMissed = { reminder, plan, recordedAtMillis ->
+                            notificationLogRepository.recordMissed(
+                                reminder = reminder,
+                                plan = plan,
+                                recordedAtMillis = recordedAtMillis
+                            )
+                        },
+                        markPlanSkipped = { planId, updatedAt ->
+                            database.reminderPlanDao().markPlanStatus(
+                                id = planId,
+                                status = ReminderPlanStatus.SKIPPED,
+                                updatedAt = updatedAt
+                            )
+                        },
                         clock = { nowMillis }
                     )
                 ).reconcile()

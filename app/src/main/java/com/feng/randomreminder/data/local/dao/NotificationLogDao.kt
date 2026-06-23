@@ -27,4 +27,5 @@ object NotificationLogAction {
     const val COMPLETED = "completed"
     const val SKIPPED = "skipped"
     const val SNOOZED = "snoozed"
+    const val MISSED = "missed"
 }

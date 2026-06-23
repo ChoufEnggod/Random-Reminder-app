@@ -57,6 +57,30 @@ class NotificationLogRepositoryTest {
         assertEquals("completed", logs.single().id)
         assertEquals(NotificationLogAction.COMPLETED, logs.single().action)
     }
+
+    @Test
+    fun recordMissedUsesOriginalScheduledTimeWithoutSchemaChanges() = runTest {
+        val dao = FakeNotificationLogDao()
+        val repository = NotificationLogRepository(
+            notificationLogDao = dao,
+            clock = { 5_000L },
+            idProvider = { "missed-log" }
+        )
+
+        repository.recordMissed(
+            reminder = reminder(),
+            plan = plan(
+                status = ReminderPlanStatus.PENDING,
+                triggerAtMillis = 1_500L
+            )
+        )
+
+        val log = dao.rows.single()
+        assertEquals(NotificationLogAction.MISSED, log.action)
+        assertEquals(1_500L, log.scheduledAtMillis)
+        assertEquals(1_500L, log.triggeredAtMillis)
+        assertEquals(5_000L, log.actionAtMillis)
+    }
 }
 
 internal class FakeNotificationLogDao : NotificationLogDao {
