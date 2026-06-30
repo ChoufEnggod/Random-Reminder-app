@@ -49,7 +49,7 @@ class ReminderEditorFormTest {
     }
 
     @Test
-    fun onceTimedReminderRejectsPastOrCurrentMinute() {
+    fun onceTimedReminderAcceptsPastOrCurrentMinuteForTomorrow() {
         val result = validateReminderForm(
             mode = ReminderEditorMode.Create,
             selectedType = ReminderScheduleType.Timed,
@@ -64,8 +64,8 @@ class ReminderEditorFormTest {
             now = LocalTime.of(18, 56, 5)
         )
 
-        assertTrue(result is ReminderFormValidationResult.Invalid)
-        assertEquals("该时间已经过去，请选择稍后的时间。", result.message)
+        assertTrue(result is ReminderFormValidationResult.Valid)
+        assertEquals("已安排至明天 18:56", result.message)
     }
 
     @Test

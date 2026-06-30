@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
@@ -21,10 +22,10 @@ import com.feng.randomreminder.data.repository.NotificationLogRecord
 import com.feng.randomreminder.ui.components.AppCard
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
+import com.feng.randomreminder.ui.util.RelativeDateFormatter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 @Composable
 @Suppress("UNUSED_PARAMETER")
@@ -35,7 +36,8 @@ fun HistoryScreen(
 ) {
     val screenPadding = AppSpacing.current.extraLarge
     val itemSpacing = AppSpacing.current.small
-    val groupedLogs = logs.groupBy { it.dayGroupLabel() }
+    val displayedLogs = remember(logs) { collapseHistoryLogs(logs) }
+    val groupedLogs = displayedLogs.groupBy { it.dayGroupLabel() }
 
     LazyColumn(
         modifier = modifier
@@ -50,7 +52,7 @@ fun HistoryScreen(
             )
         }
 
-        if (logs.isEmpty()) {
+        if (displayedLogs.isEmpty()) {
             item(key = "records-empty") {
                 AppCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -136,14 +138,14 @@ private fun HistoryLogCard(
                 text = buildString {
                     if (log.action == NotificationLogAction.MISSED) {
                         append("原定 ")
-                        append((log.scheduledAtMillis ?: log.triggeredAtMillis).toTimeText())
+                        append(RelativeDateFormatter.formatDateTime(log.scheduledAtMillis ?: log.triggeredAtMillis))
                     } else {
                         append("触发 ")
-                        append(log.triggeredAtMillis.toTimeText())
+                        append(RelativeDateFormatter.formatDateTime(log.triggeredAtMillis))
                     }
                     if (log.action == NotificationLogAction.SNOOZED && log.snoozeUntilMillis != null) {
                         append(" · 稍后到 ")
-                        append(log.snoozeUntilMillis.toTimeText())
+                        append(RelativeDateFormatter.formatDateTime(log.snoozeUntilMillis))
                     }
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -201,6 +203,25 @@ private fun NotificationLogRecord.dayGroupLabel(): String {
     }
 }
 
+internal fun collapseHistoryLogs(logs: List<NotificationLogRecord>): List<NotificationLogRecord> {
+    val planLogs = logs
+        .filter { it.planId != null }
+        .groupBy { it.planId!! }
+        .values
+        .mapNotNull { logsForPlan ->
+            logsForPlan.maxWithOrNull(
+                compareBy<NotificationLogRecord> { it.actionAtMillis ?: it.triggeredAtMillis }
+                    .thenBy { it.createdAtMillis }
+            )
+        }
+
+    val looseLogs = logs.filter { it.planId == null }
+    return (planLogs + looseLogs).sortedWith(
+        compareByDescending<NotificationLogRecord> { it.actionAtMillis ?: it.triggeredAtMillis }
+            .thenByDescending { it.createdAtMillis }
+    )
+}
+
 private fun String.toActionText(): String =
     when (this) {
         NotificationLogAction.TRIGGERED -> "已提醒"
@@ -210,9 +231,3 @@ private fun String.toActionText(): String =
         NotificationLogAction.MISSED -> "已错过"
         else -> this
     }
-
-private fun Long.toTimeText(): String =
-    Instant.ofEpochMilli(this)
-        .atZone(ZoneId.systemDefault())
-        .toLocalTime()
-        .format(DateTimeFormatter.ofPattern("HH:mm"))

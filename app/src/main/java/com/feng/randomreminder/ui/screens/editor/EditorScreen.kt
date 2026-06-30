@@ -979,8 +979,7 @@ internal fun validateReminderForm(
             fixedTime = fixedTime,
             weeklyDayOfWeek = weeklyDayOfWeek,
             isEnabled = isEnabled,
-            alertMode = alertMode,
-            now = now
+            alertMode = alertMode
         )
 
         ReminderScheduleType.Random -> buildRandomReminderRule(
@@ -1007,9 +1006,15 @@ internal fun validateReminderForm(
 
     return ReminderFormValidationResult.Valid(
         rule = validRule,
-        message = when (mode) {
-            ReminderEditorMode.Create -> "保存成功。"
-            ReminderEditorMode.Edit -> "更新成功。"
+        message = when {
+            mode == ReminderEditorMode.Create &&
+                validRule is ScheduledReminderRule &&
+                validRule.repeatRule == RepeatRule.Once &&
+                validRule.triggerTime.toMinuteOfDay() <= now.toMinuteOfDay() ->
+                "已安排至明天 ${validRule.triggerTime.toDisplayText()}"
+            mode == ReminderEditorMode.Create -> "保存成功。"
+            mode == ReminderEditorMode.Edit -> "更新成功。"
+            else -> "保存成功。"
         }
     )
 }
@@ -1021,19 +1026,11 @@ internal fun buildScheduledReminderRule(
     fixedTime: String,
     weeklyDayOfWeek: Int = 1,
     isEnabled: Boolean,
-    alertMode: AlertMode = AlertMode.NORMAL,
-    now: LocalTime = LocalTime.now()
+    alertMode: AlertMode = AlertMode.NORMAL
 ): ReminderRuleBuildResult {
     val triggerTime = fixedTime.toTimeOfDay()
         ?: return ReminderRuleBuildResult.Invalid("时间格式无效。")
     val domainRepeatRule = repeatRule.toDomainRepeatRule(weeklyDayOfWeek)
-
-    if (
-        domainRepeatRule == RepeatRule.Once &&
-        triggerTime.toMinuteOfDay() <= now.toMinuteOfDay()
-    ) {
-        return ReminderRuleBuildResult.Invalid("该时间已经过去，请选择稍后的时间。")
-    }
 
     return ReminderRuleBuildResult.Valid(
         ScheduledReminderRule(

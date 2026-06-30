@@ -29,9 +29,23 @@ class MissedReminderReconcilerTest {
     }
 
     @Test
-    fun anyExistingPlanHistoryPreventsDuplicateMissed() = runTest {
+    fun triggeredPlanWithoutFinalActionEventuallyBecomesMissed() = runTest {
+        val recorded = mutableListOf<String>()
+        val reconciler = reconciler(
+            plans = listOf(plan(status = ReminderPlanStatus.TRIGGERED)),
+            logs = listOf(log(NotificationLogAction.TRIGGERED)),
+            recordMissed = { _, plan, _ -> recorded += plan.id }
+        )
+
+        val result = reconciler.reconcile()
+
+        assertEquals(listOf("plan-1"), recorded)
+        assertEquals(1, result.recordedCount)
+    }
+
+    @Test
+    fun finalActionsPreventDuplicateMissed() = runTest {
         listOf(
-            NotificationLogAction.TRIGGERED,
             NotificationLogAction.COMPLETED,
             NotificationLogAction.SKIPPED,
             NotificationLogAction.SNOOZED,
@@ -39,6 +53,7 @@ class MissedReminderReconcilerTest {
         ).forEach { action ->
             var recorded = false
             reconciler(
+                plans = listOf(plan(status = ReminderPlanStatus.TRIGGERED)),
                 logs = listOf(log(action)),
                 recordMissed = { _, _, _ -> recorded = true }
             ).reconcile()
@@ -82,7 +97,7 @@ class MissedReminderReconcilerTest {
         markSkipped: suspend (String, Long) -> Unit = { _, _ -> },
         nowMillis: Long = 10_000L
     ) = MissedReminderReconciler(
-        getTodayPendingPlans = { plans },
+        getTodayPlans = { plans },
         getLogs = { logs },
         getReminder = { reminder },
         recordMissed = recordMissed,
@@ -107,12 +122,15 @@ class MissedReminderReconcilerTest {
         deletedAt = null
     )
 
-    private fun plan(triggerAtMillis: Long = 5_000L) = ReminderPlanEntity(
+    private fun plan(
+        triggerAtMillis: Long = 5_000L,
+        status: String = ReminderPlanStatus.PENDING
+    ) = ReminderPlanEntity(
         id = "plan-1",
         reminderId = "reminder-1",
         planDate = "2026-06-24",
         triggerAtMillis = triggerAtMillis,
-        status = ReminderPlanStatus.PENDING,
+        status = status,
         createdAt = 100L,
         updatedAt = 100L
     )

@@ -27,6 +27,19 @@ interface ReminderPlanDao {
 
     @Query(
         """
+        SELECT * FROM reminder_plans
+        WHERE planDate = :planDate
+        AND status != :canceledStatus
+        ORDER BY triggerAtMillis ASC
+        """
+    )
+    suspend fun getPlansByDate(
+        planDate: String,
+        canceledStatus: String
+    ): List<ReminderPlanEntity>
+
+    @Query(
+        """
         SELECT reminder_plans.* FROM reminder_plans
         INNER JOIN reminders ON reminders.id = reminder_plans.reminderId
         WHERE reminder_plans.planDate = :planDate
@@ -39,6 +52,24 @@ interface ReminderPlanDao {
     )
     fun observePendingPlansByDateAfter(
         planDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): Flow<List<ReminderPlanEntity>>
+
+    @Query(
+        """
+        SELECT reminder_plans.* FROM reminder_plans
+        INNER JOIN reminders ON reminders.id = reminder_plans.reminderId
+        WHERE reminder_plans.planDate > :afterDate
+        AND reminder_plans.status = :pendingStatus
+        AND reminder_plans.triggerAtMillis > :nowMillis
+        AND reminders.enabled = 1
+        AND reminders.deletedAt IS NULL
+        ORDER BY reminder_plans.triggerAtMillis ASC
+        """
+    )
+    fun observePendingPlansAfterDate(
+        afterDate: String,
         pendingStatus: String,
         nowMillis: Long
     ): Flow<List<ReminderPlanEntity>>

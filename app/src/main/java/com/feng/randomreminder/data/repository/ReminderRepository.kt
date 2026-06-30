@@ -5,7 +5,10 @@ import com.feng.randomreminder.data.local.dao.ReminderPlanDao
 import com.feng.randomreminder.data.local.dao.ReminderPlanStatus
 import com.feng.randomreminder.data.mapper.toEntity
 import com.feng.randomreminder.data.mapper.toRecord
+import com.feng.randomreminder.domain.model.RepeatRule
+import com.feng.randomreminder.domain.model.ScheduledReminderRule
 import com.feng.randomreminder.notification.ReminderScheduler
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +24,8 @@ class ReminderRepository(
     private val reminderScheduler: ReminderScheduler? = null
 ) {
     var lastScheduleResult: com.feng.randomreminder.notification.ReminderScheduleResult? = null
+        private set
+    var lastCreatedPlanDate: LocalDate? = null
         private set
 
     private val reminderPlanRepository = ReminderPlanRepository(
@@ -45,17 +50,34 @@ class ReminderRepository(
         rule: com.feng.randomreminder.domain.model.ReminderRule
     ): String {
         val now = clock()
+        val today = todayProvider()
+        val currentTime = Instant.ofEpochMilli(now).atZone(zoneId).toLocalTime()
+        val planDate = if (
+            rule is ScheduledReminderRule &&
+            rule.repeatRule == RepeatRule.Once &&
+            rule.triggerTime.toMinuteOfDay() <= currentTime.hour * 60 + currentTime.minute
+        ) {
+            today.plusDays(1)
+        } else {
+            today
+        }
+        val createdAt = if (planDate == today) {
+            now
+        } else {
+            planDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        }
         val id = idProvider()
         reminderDao.insert(
             rule.toEntity(
                 id = id,
                 content = content.trim(),
-                createdAt = now,
+                createdAt = createdAt,
                 updatedAt = now,
                 deletedAt = null
             )
         )
-        reminderPlanRepository.generatePlansForDate(todayProvider())
+        reminderPlanRepository.generatePlansForDate(planDate)
+        lastCreatedPlanDate = planDate
         scheduleFuturePendingPlansForToday()
         return id
     }

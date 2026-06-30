@@ -88,6 +88,41 @@ class ReminderRepositoryTest {
     }
 
     @Test
+    fun createPastOnceReminderGeneratesTomorrowPlan() = runTest {
+        val date = LocalDate.of(2026, 6, 24)
+        val now = date.atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val dao = FakeReminderDao()
+        val planDao = RepoFakeReminderPlanDao()
+        val repository = ReminderRepository(
+            reminderDao = dao,
+            reminderPlanDao = planDao,
+            clock = { now },
+            zoneId = zoneId,
+            todayProvider = { date },
+            idProvider = { "reminder-1" }
+        )
+
+        repository.createReminder(
+            content = "",
+            rule = ScheduledReminderRule(
+                id = "draft",
+                title = "明早提醒",
+                triggerTime = TimeOfDay(hour = 9, minute = 13),
+                repeatRule = RepeatRule.Once,
+                isEnabled = true
+            )
+        )
+
+        val plan = planDao.rawRows().single()
+        assertEquals("2026-06-25", plan.planDate)
+        assertEquals(
+            date.plusDays(1).atTime(9, 13).atZone(zoneId).toInstant().toEpochMilli(),
+            plan.triggerAtMillis
+        )
+        assertEquals(date.plusDays(1), repository.lastCreatedPlanDate)
+    }
+
+    @Test
     fun createReminderGeneratesTodayRandomPlans() = runTest {
         val dao = FakeReminderDao()
         val planDao = RepoFakeReminderPlanDao()
@@ -431,6 +466,14 @@ private class RepoFakeReminderPlanDao : ReminderPlanDao {
                 .sortedBy { it.triggerAtMillis }
         }
 
+    override suspend fun getPlansByDate(
+        planDate: String,
+        canceledStatus: String
+    ): List<ReminderPlanEntity> =
+        rows.value
+            .filter { it.planDate == planDate && it.status != canceledStatus }
+            .sortedBy { it.triggerAtMillis }
+
     override fun observePendingPlansByDateAfter(
         planDate: String,
         pendingStatus: String,
@@ -440,6 +483,21 @@ private class RepoFakeReminderPlanDao : ReminderPlanDao {
             entities
                 .filter {
                     it.planDate == planDate &&
+                        it.status == pendingStatus &&
+                        it.triggerAtMillis > nowMillis
+                }
+                .sortedBy { it.triggerAtMillis }
+        }
+
+    override fun observePendingPlansAfterDate(
+        afterDate: String,
+        pendingStatus: String,
+        nowMillis: Long
+    ): Flow<List<ReminderPlanEntity>> =
+        rows.map { entities ->
+            entities
+                .filter {
+                    it.planDate > afterDate &&
                         it.status == pendingStatus &&
                         it.triggerAtMillis > nowMillis
                 }

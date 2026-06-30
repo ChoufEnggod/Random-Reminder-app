@@ -66,11 +66,10 @@ class ReminderBootReceiver : BroadcastReceiver() {
                         clock = { nowMillis }
                     ),
                     missedReminderReconciler = MissedReminderReconciler(
-                        getTodayPendingPlans = {
-                            database.reminderPlanDao().getPendingPlansByDateAfter(
+                        getTodayPlans = {
+                            database.reminderPlanDao().getPlansByDate(
                                 planDate = today,
-                                pendingStatus = ReminderPlanStatus.PENDING,
-                                nowMillis = Long.MIN_VALUE
+                                canceledStatus = ReminderPlanStatus.CANCELED
                             )
                         },
                         getLogs = { notificationLogRepository.getLogs() },

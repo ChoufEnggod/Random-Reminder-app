@@ -1,12 +1,13 @@
 package com.feng.randomreminder.history
 
+import com.feng.randomreminder.data.local.dao.NotificationLogAction
 import com.feng.randomreminder.data.local.dao.ReminderPlanStatus
 import com.feng.randomreminder.data.local.entity.ReminderEntity
 import com.feng.randomreminder.data.local.entity.ReminderPlanEntity
 import com.feng.randomreminder.data.repository.NotificationLogRecord
 
 class MissedReminderReconciler(
-    private val getTodayPendingPlans: suspend () -> List<ReminderPlanEntity>,
+    private val getTodayPlans: suspend () -> List<ReminderPlanEntity>,
     private val getLogs: suspend () -> List<NotificationLogRecord>,
     private val getReminder: suspend (String) -> ReminderEntity?,
     private val recordMissed: suspend (ReminderEntity, ReminderPlanEntity, Long) -> Unit,
@@ -17,27 +18,39 @@ class MissedReminderReconciler(
         overdueGraceMillis: Long = 0L
     ): MissedReminderReconcileResult {
         val nowMillis = clock()
-        val loggedPlanIds = getLogs().mapNotNullTo(mutableSetOf()) { it.planId }
+        val logsByPlanId = getLogs()
+            .asSequence()
+            .filter { it.planId != null }
+            .groupBy { it.planId!! }
         var recordedCount = 0
         var skippedCount = 0
 
-        getTodayPendingPlans()
+        getTodayPlans()
             .distinctBy { it.id }
-            .filter { it.status == ReminderPlanStatus.PENDING }
+            .filter {
+                it.status == ReminderPlanStatus.PENDING ||
+                    it.status == ReminderPlanStatus.TRIGGERED
+            }
             .filter { it.triggerAtMillis <= nowMillis - overdueGraceMillis }
             .forEach { plan ->
-                if (plan.id in loggedPlanIds) {
-                    skippedCount += 1
-                    return@forEach
-                }
                 val reminder = getReminder(plan.reminderId)
                 if (reminder == null || !reminder.enabled || reminder.deletedAt != null) {
                     skippedCount += 1
                     return@forEach
                 }
 
+                val planLogs = logsByPlanId[plan.id].orEmpty()
+                if (
+                    planLogs.any { it.action == NotificationLogAction.COMPLETED } ||
+                    planLogs.any { it.action == NotificationLogAction.SKIPPED } ||
+                    planLogs.any { it.action == NotificationLogAction.SNOOZED } ||
+                    planLogs.any { it.action == NotificationLogAction.MISSED }
+                ) {
+                    skippedCount += 1
+                    return@forEach
+                }
+
                 recordMissed(reminder, plan, nowMillis)
-                loggedPlanIds += plan.id
                 markPlanSkipped(plan.id, nowMillis)
                 recordedCount += 1
             }

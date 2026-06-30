@@ -14,10 +14,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import com.feng.randomreminder.notification.ReminderPermissionState
 import com.feng.randomreminder.ui.components.AppButton
 import com.feng.randomreminder.ui.components.AppButtonVariant
@@ -32,7 +34,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenAppearance: () -> Unit = {},
     onOpenPermissionInfo: () -> Unit = {},
-    onOpenAbout: () -> Unit = {}
+    onOpenAbout: () -> Unit = {},
+    onOpenChangelog: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -45,7 +48,10 @@ fun SettingsScreen(
             style = MaterialTheme.typography.headlineMedium
         )
 
-        SettingsSection(title = "提醒偏好") {
+        SettingsSection(
+            title = "提醒偏好",
+            description = "管理提醒所需权限与系统运行设置。"
+        ) {
             AppButton(
                 onClick = onOpenPermissionInfo,
                 variant = AppButtonVariant.Outline,
@@ -56,7 +62,10 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(title = "应用设置") {
+        SettingsSection(
+            title = "应用设置",
+            description = "调整界面外观并查看应用信息。"
+        ) {
             AppButton(
                 onClick = onOpenAppearance,
                 variant = AppButtonVariant.Ghost,
@@ -73,6 +82,14 @@ fun SettingsScreen(
             ) {
                 Text(text = "关于 App")
             }
+            AppButton(
+                onClick = onOpenChangelog,
+                variant = AppButtonVariant.Outline,
+                shape = AppRadius.current.pillShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "更新日志")
+            }
         }
     }
 }
@@ -80,6 +97,7 @@ fun SettingsScreen(
 @Composable
 private fun SettingsSection(
     title: String,
+    description: String,
     content: @Composable () -> Unit
 ) {
     AppCard(
@@ -94,7 +112,7 @@ private fun SettingsSection(
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = "当前为界面占位，不包含真实业务设置。",
+                text = description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -173,6 +191,11 @@ fun PermissionInfoScreen(
                     statusText = "建议允许",
                     tone = StatusBadgeTone.Neutral
                 )
+                PermissionStatusRow(
+                    label = "超级省电提醒",
+                    statusText = "建议了解",
+                    tone = StatusBadgeTone.Neutral
+                )
                 if (state?.isReady == true) {
                     Text(
                         text = "基础权限已开启，建议确认后台耗电和自启动。",
@@ -219,6 +242,30 @@ fun PermissionInfoScreen(
                 }
                 Text(
                     text = "点击后会尽量打开相关设置页，不同手机可能仍需按路径手动查找。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        AppCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = AppRadius.current.largeShape
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+            ) {
+                Text(
+                    text = "超级省电提醒",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "开启超级省电后，系统可能暂停提醒、后台运行和开机恢复。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "重要提醒前不要开启超级省电；如果开启过，退出超级省电后请打开一次“提醒”App，让计划恢复。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -318,6 +365,15 @@ private fun PermissionStatusRow(
 fun AboutAppScreen(
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val versionName = remember(context) {
+        runCatching {
+            context.packageManager
+                .getPackageInfo(context.packageName, 0)
+                .versionName
+        }.getOrNull().orEmpty().ifBlank { "1.0" }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -338,14 +394,101 @@ fun AboutAppScreen(
             ) {
                 Text(
                     text = "提醒",
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleLarge
                 )
                 Text(
-                    text = "当前为关于页占位，不包含远程内容或真实版本查询。",
+                    text = "一款轻量的日常提醒应用，支持固定时间与随机提醒，帮助你更从容地安排需要记住的小事。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+
+        AppCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = AppRadius.current.largeShape
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+            ) {
+                AppInfoRow(label = "应用名称", value = "提醒")
+                AppInfoRow(label = "Application ID", value = "com.example.randomreminder")
+                AppInfoRow(label = "当前版本", value = versionName)
+            }
+        }
+    }
+}
+
+@Composable
+fun ChangelogScreen(
+    modifier: Modifier = Modifier
+) {
+    val entries = remember {
+        listOf(
+            "完成固定时间提醒",
+            "完成随机提醒",
+            "完成历史记录",
+            "完成稍后提醒",
+            "完成开机恢复",
+            "完成首次权限引导",
+            "完成提醒强度设置"
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(AppSpacing.current.extraLarge),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.large)
+    ) {
+        Text(
+            text = "更新日志",
+            style = MaterialTheme.typography.headlineMedium
+        )
+
+        AppCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = AppRadius.current.largeShape
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+            ) {
+                Text(
+                    text = "V1.0-dev",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                entries.forEach { entry ->
+                    Text(
+                        text = "• $entry",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppInfoRow(
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }

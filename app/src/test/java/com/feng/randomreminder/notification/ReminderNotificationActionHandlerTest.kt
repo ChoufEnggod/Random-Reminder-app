@@ -210,8 +210,12 @@ private class ActionPlanDao(
         return emptyList()
     }
     override fun observePlansByDate(planDate: String, canceledStatus: String): Flow<List<ReminderPlanEntity>> = state
+    override suspend fun getPlansByDate(planDate: String, canceledStatus: String): List<ReminderPlanEntity> =
+        state.value.filter { it.planDate == planDate && it.status != canceledStatus }
     override fun observePendingPlansByDateAfter(planDate: String, pendingStatus: String, nowMillis: Long): Flow<List<ReminderPlanEntity>> =
         state.map { rows -> rows.filter { it.planDate == planDate && it.status == pendingStatus && it.triggerAtMillis > nowMillis } }
+    override fun observePendingPlansAfterDate(afterDate: String, pendingStatus: String, nowMillis: Long): Flow<List<ReminderPlanEntity>> =
+        state.map { rows -> rows.filter { it.planDate > afterDate && it.status == pendingStatus && it.triggerAtMillis > nowMillis } }
     override suspend fun getById(id: String): ReminderPlanEntity? = state.value.firstOrNull { it.id == id }
     override suspend fun getPendingPlansByDateAfter(planDate: String, pendingStatus: String, nowMillis: Long): List<ReminderPlanEntity> =
         state.value.filter { it.planDate == planDate && it.status == pendingStatus && it.triggerAtMillis > nowMillis }
