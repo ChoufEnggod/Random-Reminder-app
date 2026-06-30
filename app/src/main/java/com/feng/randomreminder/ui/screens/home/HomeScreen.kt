@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +25,8 @@ import com.feng.randomreminder.domain.usecase.GetReminderDisplayTextUseCase
 import com.feng.randomreminder.ui.isOnceReminderExpired
 import com.feng.randomreminder.ui.components.AppButton
 import com.feng.randomreminder.ui.components.AppButtonVariant
+import com.feng.randomreminder.ui.components.AppCard
+import com.feng.randomreminder.ui.components.AppCardVariant
 import com.feng.randomreminder.ui.components.SegmentedProgressBar
 import com.feng.randomreminder.ui.components.StatusBadge
 import com.feng.randomreminder.ui.components.StatusBadgeTone
@@ -43,9 +43,8 @@ fun HomeScreen(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(HomePlanTab.Today) }
     val screenPadding = AppSpacing.current.extraLarge
-    val itemSpacing = AppSpacing.current.small
-    val contentSpacing = AppSpacing.current.extraSmall
-    val cardShape = AppRadius.current.extraLargeShape
+    val itemSpacing = AppSpacing.current.cardSpacing
+    val contentSpacing = AppSpacing.current.supportingSpacing
 
     LazyColumn(
         modifier = modifier
@@ -55,7 +54,7 @@ fun HomeScreen(
     ) {
         item(key = "header") {
             Column(
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
             ) {
                 Text(
                     text = "今日",
@@ -70,20 +69,13 @@ fun HomeScreen(
 
         if (selectedTab == HomePlanTab.Today) {
             item(key = "summary") {
-                androidx.compose.material3.Card(
+                AppCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = AppSpacing.current.extraSmall),
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
+                        .padding(top = AppSpacing.current.supportingSpacing),
+                    variant = AppCardVariant.Filled
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(AppSpacing.current.large),
                         verticalArrangement = Arrangement.spacedBy(contentSpacing)
                     ) {
                         Text(
@@ -112,31 +104,22 @@ fun HomeScreen(
                 }
             }
 
-            todayPlans.forEachIndexed { index, plan ->
+            todayPlans.forEach { plan ->
                 item(key = "today-${plan.itemId}") {
                     TodayPlanCard(
                         plan = plan,
                         onClick = { onOpenReminderDetail(plan.reminderId) }
                     )
                 }
-                if (index < todayPlans.lastIndex) {
-                    item(key = "today-divider-${plan.itemId}") {
-                        TaskListDivider()
-                    }
-                }
             }
         } else {
             if (futurePlans.isEmpty()) {
                 item(key = "future-empty") {
-                    androidx.compose.material3.Card(
+                    AppCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        )
+                        variant = AppCardVariant.Filled
                     ) {
                         Column(
-                            modifier = Modifier.padding(AppSpacing.current.large),
                             verticalArrangement = Arrangement.spacedBy(contentSpacing)
                         ) {
                             Text(
@@ -152,17 +135,12 @@ fun HomeScreen(
                     }
                 }
             } else {
-                futurePlans.forEachIndexed { index, plan ->
+                futurePlans.forEach { plan ->
                     item(key = "future-${plan.planId}") {
                         FuturePlanCard(
                             plan = plan,
                             onClick = { onOpenReminderDetail(plan.reminderId) }
                         )
-                    }
-                    if (index < futurePlans.lastIndex) {
-                        item(key = "future-divider-${plan.planId}") {
-                            TaskListDivider()
-                        }
                     }
                 }
             }
@@ -182,7 +160,7 @@ private fun HomePlanTabs(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.current.cardSpacing)
     ) {
         AppButton(
             onClick = { onSelect(HomePlanTab.Today) },
@@ -227,7 +205,7 @@ fun RemindersScreen(
         modifier = modifier
             .fillMaxSize()
             .padding(AppSpacing.current.extraLarge),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.large)
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.sectionSpacing)
     ) {
         Text(
             text = "提醒",
@@ -243,24 +221,19 @@ fun RemindersScreen(
         }
 
         if (reminders.isEmpty()) {
-            androidx.compose.material3.Card(
+            AppCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = AppRadius.current.largeShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                )
+                variant = AppCardVariant.Filled
             ) {
                 Text(
                     text = "还没有提醒，先新建一个吧。",
-                    modifier = Modifier.padding(AppSpacing.current.large),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        reminders.forEachIndexed { index, reminder ->
+        reminders.forEach { reminder ->
             val isOnceExpired = reminder.isOnceReminderExpired(nowMillis, zoneId)
             ReminderTaskCard(
                 reminder = reminder,
@@ -272,9 +245,6 @@ fun RemindersScreen(
                 isOnceExpired = isOnceExpired,
                 onClick = { onOpenReminderDetail(reminder.id) }
             )
-            if (index < reminders.lastIndex) {
-                TaskListDivider()
-            }
         }
     }
 }
@@ -339,31 +309,37 @@ private fun TodayPlanCard(
         TodayPlanDisplayStatus.Skipped -> StatusBadgeTone.Neutral
         TodayPlanDisplayStatus.Missed -> StatusBadgeTone.Error
     }
+    val primaryText = when {
+        plan.reminderType == ReminderType.RANDOM -> "今日 ${plan.plannedCount} 次提醒"
+        plan.isSnoozed -> "稍后提醒 · ${plan.scheduledTimeText.orEmpty()}"
+        plan.reminderType == ReminderType.SCHEDULED -> "今天 ${plan.scheduledTimeText.orEmpty()}"
+        else -> plan.repeatText
+    }
+    val supportingText = when {
+        plan.reminderType == ReminderType.RANDOM -> "${plan.repeatText} · $typeText"
+        plan.reminderType == ReminderType.SCHEDULED -> "${plan.repeatText} · $typeText"
+        else -> typeText
+    }
 
-    androidx.compose.material3.Card(
+    AppCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = AppRadius.current.largeShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (plan.isEnabled) {
-                MaterialTheme.colorScheme.surface
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
-            },
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
+        variant = if (plan.isEnabled) AppCardVariant.Filled else AppCardVariant.Outlined
     ) {
         Column(
-            modifier = Modifier.padding(AppSpacing.current.large)
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Text(
                     text = plan.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = AppSpacing.current.medium),
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha)
                 )
                 StatusBadge(
@@ -372,22 +348,18 @@ private fun TodayPlanCard(
                 )
             }
             Text(
-                text = when {
-                    plan.reminderType == ReminderType.RANDOM ->
-                        "今日 ${plan.plannedCount} 次提醒 · ${plan.repeatText} · $typeText"
-                    plan.isSnoozed -> "稍后提醒 · ${plan.scheduledTimeText.orEmpty()}"
-                    plan.reminderType == ReminderType.SCHEDULED ->
-                        "今天 ${plan.scheduledTimeText.orEmpty()} · ${plan.repeatText} · $typeText"
-                    else -> "${plan.repeatText} · $typeText"
-                },
-                modifier = Modifier.padding(top = AppSpacing.current.small),
+                text = primaryText,
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha)
+            )
+            Text(
+                text = supportingText,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
             )
             if (plan.isSnoozed) {
                 Text(
                     text = "等待再次提醒",
-                    modifier = Modifier.padding(top = AppSpacing.current.extraSmall),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
                 )
@@ -395,14 +367,13 @@ private fun TodayPlanCard(
             if (plan.reminderType == ReminderType.RANDOM && plan.plannedCount > 0) {
                 Text(
                     text = "已计划 ${plan.plannedCount} 次",
-                    modifier = Modifier.padding(top = AppSpacing.current.extraSmall),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
                 )
                 SegmentedProgressBar(
                     completedCount = plan.completedCount,
                     totalCount = plan.plannedCount,
-                    modifier = Modifier.padding(top = AppSpacing.current.small)
+                    modifier = Modifier.padding(top = AppSpacing.current.extraSmall)
                 )
             }
         }
@@ -414,27 +385,26 @@ private fun FuturePlanCard(
     plan: FuturePlanSummary,
     onClick: () -> Unit
 ) {
-    androidx.compose.material3.Card(
+    AppCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = AppRadius.current.largeShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
+        variant = AppCardVariant.Filled
     ) {
         Column(
-            modifier = Modifier.padding(AppSpacing.current.large),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.extraSmall)
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Text(
                     text = plan.title,
-                    style = MaterialTheme.typography.titleMedium
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = AppSpacing.current.medium),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 StatusBadge(
                     text = "待执行",
@@ -464,30 +434,26 @@ private fun ReminderTaskCard(
 ) {
     val isEnabled = reminder.rule.isEnabled
     val textAlpha = if (isEnabled) 1f else 0.72f
-    androidx.compose.material3.Card(
+    AppCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = AppRadius.current.largeShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isEnabled) {
-                MaterialTheme.colorScheme.surface
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
-            },
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
+        variant = if (isEnabled) AppCardVariant.Filled else AppCardVariant.Outlined,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(AppSpacing.current.compactCardPadding)
     ) {
         Column(
-            modifier = Modifier.padding(AppSpacing.current.large)
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.supportingSpacing)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Text(
                     text = reminder.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = AppSpacing.current.medium),
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha)
                 )
                 if (isOnceExpired) {
@@ -504,21 +470,9 @@ private fun ReminderTaskCard(
             }
             Text(
                 text = displayText,
-                modifier = Modifier.padding(top = AppSpacing.current.small),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
             )
         }
     }
-}
-
-@Composable
-private fun TaskListDivider(
-    modifier: Modifier = Modifier
-) {
-    HorizontalDivider(
-        modifier = modifier.padding(horizontal = AppSpacing.current.large),
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
-    )
 }

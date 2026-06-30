@@ -13,13 +13,16 @@ data class AppRadiusScale(
     val medium: Dp = 8.dp,
     val large: Dp = 12.dp,
     val extraLarge: Dp = 16.dp,
+    val card: Dp = 16.dp,
     val pill: Dp = 999.dp
 ) {
     val smallShape: Shape = RoundedCornerShape(small)
     val mediumShape: Shape = RoundedCornerShape(medium)
     val largeShape: Shape = RoundedCornerShape(large)
     val extraLargeShape: Shape = RoundedCornerShape(extraLarge)
+    val cardShape: Shape = RoundedCornerShape(card)
     val pillShape: Shape = RoundedCornerShape(pill)
+    val badgeShape: Shape = pillShape
 }
 
 object AppRadius {

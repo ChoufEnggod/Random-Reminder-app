@@ -13,7 +13,15 @@ data class AppSpacingScale(
     val large: Dp = 16.dp,
     val extraLarge: Dp = 24.dp,
     val section: Dp = 32.dp,
-    val screen: Dp = 40.dp
+    val screen: Dp = 40.dp,
+    val cardPadding: Dp = 16.dp,
+    val compactCardPadding: Dp = 14.dp,
+    val cardSpacing: Dp = 8.dp,
+    val sectionSpacing: Dp = 16.dp,
+    val contentSpacing: Dp = 8.dp,
+    val supportingSpacing: Dp = 4.dp,
+    val badgeHorizontalPadding: Dp = 10.dp,
+    val badgeVerticalPadding: Dp = 4.dp
 )
 
 object AppSpacing {

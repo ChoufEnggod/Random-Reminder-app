@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import com.feng.randomreminder.data.local.dao.NotificationLogAction
 import com.feng.randomreminder.data.repository.NotificationLogRecord
 import com.feng.randomreminder.ui.components.AppCard
-import com.feng.randomreminder.ui.theme.AppRadius
+import com.feng.randomreminder.ui.components.AppCardVariant
+import com.feng.randomreminder.ui.components.StatusBadge
+import com.feng.randomreminder.ui.components.StatusBadgeTone
 import com.feng.randomreminder.ui.theme.AppSpacing
 import com.feng.randomreminder.ui.util.RelativeDateFormatter
 import java.time.Instant
@@ -55,8 +57,7 @@ fun HistoryScreen(
         if (displayedLogs.isEmpty()) {
             item(key = "records-empty") {
                 AppCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = AppRadius.current.extraLargeShape
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "还没有提醒记录",
@@ -99,7 +100,7 @@ private fun HistoryLogDivider() {
                 top = AppSpacing.current.small
             )
             .height(1.dp)
-            .alpha(0.48f)
+            .alpha(0.28f)
             .background(MaterialTheme.colorScheme.outlineVariant)
     )
 }
@@ -110,23 +111,26 @@ private fun HistoryLogCard(
 ) {
     AppCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = AppRadius.current.largeShape
+        variant = AppCardVariant.Outlined
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.extraSmall)
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.Top
             ) {
                 Text(
                     text = log.titleSnapshot,
-                    style = MaterialTheme.typography.titleMedium
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = AppSpacing.current.medium),
+                    style = MaterialTheme.typography.titleLarge
                 )
-                Text(
+                StatusBadge(
                     text = log.action.toActionText(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    tone = log.action.toStatusTone()
                 )
             }
             Text(
@@ -230,4 +234,14 @@ private fun String.toActionText(): String =
         NotificationLogAction.SNOOZED -> "已稍后"
         NotificationLogAction.MISSED -> "已错过"
         else -> this
+    }
+
+private fun String.toStatusTone(): StatusBadgeTone =
+    when (this) {
+        NotificationLogAction.COMPLETED -> StatusBadgeTone.Success
+        NotificationLogAction.MISSED -> StatusBadgeTone.Error
+        NotificationLogAction.TRIGGERED,
+        NotificationLogAction.SNOOZED -> StatusBadgeTone.Info
+        NotificationLogAction.SKIPPED -> StatusBadgeTone.Neutral
+        else -> StatusBadgeTone.Neutral
     }

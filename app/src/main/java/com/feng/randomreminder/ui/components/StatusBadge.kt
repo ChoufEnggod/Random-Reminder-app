@@ -30,8 +30,8 @@ fun StatusBadge(
     modifier: Modifier = Modifier,
     tone: StatusBadgeTone = StatusBadgeTone.Neutral,
     padding: PaddingValues = PaddingValues(
-        horizontal = AppSpacing.current.medium,
-        vertical = AppSpacing.current.extraSmall
+        horizontal = AppSpacing.current.badgeHorizontalPadding,
+        vertical = AppSpacing.current.badgeVerticalPadding
     )
 ) {
     val colors = badgeColors(tone)
@@ -40,7 +40,7 @@ fun StatusBadge(
         modifier = modifier
             .background(
                 color = colors.container,
-                shape = AppRadius.current.pillShape
+                shape = AppRadius.current.badgeShape
             )
             .padding(padding),
         verticalAlignment = Alignment.CenterVertically

@@ -41,7 +41,7 @@ fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .padding(AppSpacing.current.extraLarge),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.large)
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.sectionSpacing)
     ) {
         Text(
             text = "设置",
@@ -101,11 +101,10 @@ private fun SettingsSection(
     content: @Composable () -> Unit
 ) {
     AppCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = AppRadius.current.largeShape
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
         ) {
             Text(
                 text = title,
@@ -151,8 +150,7 @@ fun PermissionInfoScreen(
         )
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
@@ -249,8 +247,7 @@ fun PermissionInfoScreen(
         }
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
@@ -273,8 +270,7 @@ fun PermissionInfoScreen(
         }
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
@@ -307,8 +303,7 @@ fun PermissionInfoScreen(
         }
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.small)
@@ -386,8 +381,7 @@ fun AboutAppScreen(
         )
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
@@ -405,8 +399,7 @@ fun AboutAppScreen(
         }
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
@@ -448,8 +441,7 @@ fun ChangelogScreen(
         )
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
