@@ -28,12 +28,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.randomreminder.ui.theme.RandomReminderTheme
 import com.feng.randomreminder.ui.navigation.NavigationShell
+import com.feng.randomreminder.ui.theme.ThemeMode
+import com.feng.randomreminder.ui.theme.ThemePreferenceStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 
 class MainActivity : ComponentActivity() {
     private var initialReminderDetailId by mutableStateOf<String?>(null)
@@ -60,10 +65,24 @@ class MainActivity : ComponentActivity() {
         initialReminderDetailId = intent.safeReminderIdExtra()
         configureRefreshRatePreference()
         setContent {
-            RandomReminderTheme {
+            val themePreferenceStore = remember {
+                ThemePreferenceStore(this@MainActivity)
+            }
+            val themeMode by themePreferenceStore.themeMode.collectAsState(
+                initial = ThemeMode.FollowSystem
+            )
+            val themeScope = rememberCoroutineScope()
+
+            RandomReminderTheme(themeMode = themeMode) {
                 RandomReminderApp(
                     initialReminderDetailId = initialReminderDetailId,
                     permissionState = reminderPermissionState,
+                    themeMode = themeMode,
+                    onThemeModeChange = { mode ->
+                        themeScope.launch {
+                            themePreferenceStore.setThemeMode(mode)
+                        }
+                    },
                     onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
                     onOpenExactAlarmSettings = ::openExactAlarmSettings,
                     onOpenNotificationSettings = ::openNotificationSettings,
@@ -260,6 +279,8 @@ class MainActivity : ComponentActivity() {
 fun RandomReminderApp(
     initialReminderDetailId: String? = null,
     permissionState: ReminderPermissionState? = null,
+    themeMode: ThemeMode = ThemeMode.FollowSystem,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
@@ -273,6 +294,8 @@ fun RandomReminderApp(
         NavigationShell(
             initialReminderDetailId = initialReminderDetailId,
             permissionState = permissionState,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
             onRequestNotificationPermission = onRequestNotificationPermission,
             onOpenExactAlarmSettings = onOpenExactAlarmSettings,
             onOpenNotificationSettings = onOpenNotificationSettings,

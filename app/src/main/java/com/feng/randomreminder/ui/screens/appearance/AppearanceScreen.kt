@@ -1,30 +1,33 @@
 package com.feng.randomreminder.ui.screens.appearance
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.feng.randomreminder.ui.components.AppButton
-import com.feng.randomreminder.ui.components.AppButtonVariant
 import com.feng.randomreminder.ui.components.AppCard
-import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
+import com.feng.randomreminder.ui.theme.ThemeMode
 
 @Composable
 fun AppearanceScreen(
     modifier: Modifier = Modifier,
-    onOpenCustomColor: () -> Unit = {}
+    themeMode: ThemeMode = ThemeMode.FollowSystem,
+    onThemeModeChange: (ThemeMode) -> Unit = {}
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(AppSpacing.current.extraLarge),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.large)
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.current.sectionSpacing)
     ) {
         Text(
             text = "外观",
@@ -32,53 +35,73 @@ fun AppearanceScreen(
         )
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
             ) {
                 Text(
-                    text = "主题预设",
+                    text = "主题模式",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "颜色、间距和圆角已统一到设计系统。",
+                    text = "选择界面的深浅色模式，修改后会立即生效。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                AppButton(
-                    onClick = onOpenCustomColor,
-                    variant = AppButtonVariant.Secondary,
-                    shape = AppRadius.current.pillShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(text = "自定义颜色")
+                ThemeMode.entries.forEach { mode ->
+                    ThemeModeOptionRow(
+                        mode = mode,
+                        selected = themeMode == mode,
+                        onSelect = { onThemeModeChange(mode) }
+                    )
                 }
             }
         }
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
             ) {
                 Text(
-                    text = "显示密度",
+                    text = "主题颜色",
                     style = MaterialTheme.typography.titleMedium
                 )
-                AppButton(
-                    onClick = {},
-                    variant = AppButtonVariant.Outline,
-                    shape = AppRadius.current.pillShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(text = "标准间距")
-                }
+                Text(
+                    text = "当前版本使用默认主题色，后续可在这里扩展更多颜色方案。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ThemeModeOptionRow(
+    mode: ThemeMode,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = AppSpacing.current.supportingSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onSelect
+        )
+        Text(
+            text = mode.label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -98,18 +121,17 @@ fun CustomColorScreen(
         )
 
         AppCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppRadius.current.largeShape
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.current.contentSpacing)
             ) {
                 Text(
                     text = "颜色预设",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "当前为自定义颜色占位，不保存真实主题配置。",
+                    text = "当前版本暂不提供自定义颜色，界面会使用默认主题色。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

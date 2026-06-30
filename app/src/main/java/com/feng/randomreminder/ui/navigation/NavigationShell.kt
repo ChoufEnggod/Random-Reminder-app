@@ -98,6 +98,7 @@ import com.feng.randomreminder.ui.screens.settings.PermissionInfoScreen
 import com.feng.randomreminder.ui.screens.settings.SettingsScreen
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
+import com.feng.randomreminder.ui.theme.ThemeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -142,6 +143,8 @@ fun NavigationShell(
     modifier: Modifier = Modifier,
     initialReminderDetailId: String? = null,
     permissionState: ReminderPermissionState? = null,
+    themeMode: ThemeMode = ThemeMode.FollowSystem,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
@@ -545,6 +548,8 @@ fun NavigationShell(
                         popSecondary = popSecondary,
                         safeNavigate = safeNavigate,
                         permissionState = permissionState,
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
                         onRequestNotificationPermission = onRequestNotificationPermission,
                         onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                         onOpenNotificationSettings = onOpenNotificationSettings,
@@ -1106,6 +1111,8 @@ private fun SecondaryDestinationContent(
     popSecondary: () -> Unit,
     safeNavigate: (SecondaryDestination) -> Unit,
     permissionState: ReminderPermissionState?,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -1181,9 +1188,8 @@ private fun SecondaryDestinationContent(
             historyId = destination.id
         )
         SecondaryDestination.Appearance -> AppearanceScreen(
-            onOpenCustomColor = {
-                safeNavigate(SecondaryDestination.CustomColor)
-            }
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange
         )
 
         SecondaryDestination.CustomColor -> CustomColorScreen()
