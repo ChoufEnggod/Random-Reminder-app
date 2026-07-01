@@ -79,7 +79,7 @@ private fun appCardColors(
     containerColor: Color?,
     contentColor: Color?
 ) = CardDefaults.cardColors(
-    containerColor = containerColor ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
+    containerColor = containerColor ?: MaterialTheme.colorScheme.surface,
     contentColor = contentColor ?: MaterialTheme.colorScheme.onSurface
 )
 
@@ -87,7 +87,7 @@ private fun appCardColors(
 private fun appCardElevation(variant: AppCardVariant): Dp =
     when (variant) {
         AppCardVariant.Elevated -> AppSpacing.current.extraSmall
-        AppCardVariant.Filled,
+        AppCardVariant.Filled -> 1.dp
         AppCardVariant.Outlined -> AppSpacing.current.none
     }
 

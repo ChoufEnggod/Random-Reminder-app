@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.randomreminder.ui.theme.RandomReminderTheme
 import com.feng.randomreminder.ui.navigation.NavigationShell
+import com.feng.randomreminder.ui.theme.ThemeColor
 import com.feng.randomreminder.ui.theme.ThemeMode
 import com.feng.randomreminder.ui.theme.ThemePreferenceStore
 import kotlinx.coroutines.Dispatchers
@@ -71,16 +72,28 @@ class MainActivity : ComponentActivity() {
             val themeMode by themePreferenceStore.themeMode.collectAsState(
                 initial = ThemeMode.FollowSystem
             )
+            val themeColor by themePreferenceStore.themeColor.collectAsState(
+                initial = ThemeColor.Default
+            )
             val themeScope = rememberCoroutineScope()
 
-            RandomReminderTheme(themeMode = themeMode) {
+            RandomReminderTheme(
+                themeMode = themeMode,
+                themeColor = themeColor
+            ) {
                 RandomReminderApp(
                     initialReminderDetailId = initialReminderDetailId,
                     permissionState = reminderPermissionState,
                     themeMode = themeMode,
+                    themeColor = themeColor,
                     onThemeModeChange = { mode ->
                         themeScope.launch {
                             themePreferenceStore.setThemeMode(mode)
+                        }
+                    },
+                    onThemeColorChange = { color ->
+                        themeScope.launch {
+                            themePreferenceStore.setThemeColor(color)
                         }
                     },
                     onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
@@ -280,7 +293,9 @@ fun RandomReminderApp(
     initialReminderDetailId: String? = null,
     permissionState: ReminderPermissionState? = null,
     themeMode: ThemeMode = ThemeMode.FollowSystem,
+    themeColor: ThemeColor = ThemeColor.Default,
     onThemeModeChange: (ThemeMode) -> Unit = {},
+    onThemeColorChange: (ThemeColor) -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
@@ -295,7 +310,9 @@ fun RandomReminderApp(
             initialReminderDetailId = initialReminderDetailId,
             permissionState = permissionState,
             themeMode = themeMode,
+            themeColor = themeColor,
             onThemeModeChange = onThemeModeChange,
+            onThemeColorChange = onThemeColorChange,
             onRequestNotificationPermission = onRequestNotificationPermission,
             onOpenExactAlarmSettings = onOpenExactAlarmSettings,
             onOpenNotificationSettings = onOpenNotificationSettings,

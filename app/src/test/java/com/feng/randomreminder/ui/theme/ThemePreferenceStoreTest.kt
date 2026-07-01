@@ -51,6 +51,46 @@ class ThemePreferenceStoreTest {
         assertEquals(ThemeMode.FollowSystem, store.themeMode.first())
     }
 
+    @Test
+    fun defaultThemeColorIsDefaultPurple() = runTest {
+        val store = createStore("default-color", backgroundScope)
+
+        assertEquals(ThemeColor.DefaultPurple, store.themeColor.first())
+    }
+
+    @Test
+    fun eachThemeColorCanBeReadBack() = runTest {
+        ThemeColor.entries.forEach { color ->
+            val store = createStore("color-${color.preferenceValue}", backgroundScope)
+
+            store.setThemeColor(color)
+
+            assertEquals(color, store.themeColor.first())
+        }
+    }
+
+    @Test
+    fun invalidThemeColorFallsBackToDefaultPurple() = runTest {
+        val dataStore = createDataStore("invalid-color", backgroundScope)
+        dataStore.edit { preferences ->
+            preferences[ThemePreferenceStore.ThemeColorPreferenceKey] = "unexpected"
+        }
+        val store = ThemePreferenceStore(dataStore)
+
+        assertEquals(ThemeColor.DefaultPurple, store.themeColor.first())
+    }
+
+    @Test
+    fun themeModeAndThemeColorAreStoredIndependently() = runTest {
+        val store = createStore("independent", backgroundScope)
+
+        store.setThemeMode(ThemeMode.Dark)
+        store.setThemeColor(ThemeColor.Green)
+
+        assertEquals(ThemeMode.Dark, store.themeMode.first())
+        assertEquals(ThemeColor.Green, store.themeColor.first())
+    }
+
     private fun createStore(
         name: String,
         scope: CoroutineScope

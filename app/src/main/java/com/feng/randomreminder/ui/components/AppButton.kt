@@ -70,8 +70,8 @@ fun AppButton(
             interactionSource = interactionSource,
             shape = shape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.primary
             ),
             contentPadding = contentPadding,
             content = content

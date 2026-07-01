@@ -98,6 +98,7 @@ import com.feng.randomreminder.ui.screens.settings.PermissionInfoScreen
 import com.feng.randomreminder.ui.screens.settings.SettingsScreen
 import com.feng.randomreminder.ui.theme.AppRadius
 import com.feng.randomreminder.ui.theme.AppSpacing
+import com.feng.randomreminder.ui.theme.ThemeColor
 import com.feng.randomreminder.ui.theme.ThemeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,7 +145,9 @@ fun NavigationShell(
     initialReminderDetailId: String? = null,
     permissionState: ReminderPermissionState? = null,
     themeMode: ThemeMode = ThemeMode.FollowSystem,
+    themeColor: ThemeColor = ThemeColor.Default,
     onThemeModeChange: (ThemeMode) -> Unit = {},
+    onThemeColorChange: (ThemeColor) -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
@@ -549,7 +552,9 @@ fun NavigationShell(
                         safeNavigate = safeNavigate,
                         permissionState = permissionState,
                         themeMode = themeMode,
+                        themeColor = themeColor,
                         onThemeModeChange = onThemeModeChange,
+                        onThemeColorChange = onThemeColorChange,
                         onRequestNotificationPermission = onRequestNotificationPermission,
                         onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                         onOpenNotificationSettings = onOpenNotificationSettings,
@@ -1112,7 +1117,9 @@ private fun SecondaryDestinationContent(
     safeNavigate: (SecondaryDestination) -> Unit,
     permissionState: ReminderPermissionState?,
     themeMode: ThemeMode,
+    themeColor: ThemeColor,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onThemeColorChange: (ThemeColor) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -1189,7 +1196,9 @@ private fun SecondaryDestinationContent(
         )
         SecondaryDestination.Appearance -> AppearanceScreen(
             themeMode = themeMode,
-            onThemeModeChange = onThemeModeChange
+            themeColor = themeColor,
+            onThemeModeChange = onThemeModeChange,
+            onThemeColorChange = onThemeColorChange
         )
 
         SecondaryDestination.CustomColor -> CustomColorScreen()

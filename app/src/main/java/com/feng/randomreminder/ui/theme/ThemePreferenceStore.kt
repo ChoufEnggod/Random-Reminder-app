@@ -21,7 +21,7 @@ class ThemePreferenceStore(
 ) {
     constructor(context: Context) : this(context.applicationContext.themePreferencesDataStore)
 
-    val themeMode: Flow<ThemeMode> = dataStore.data
+    private val preferences: Flow<Preferences> = dataStore.data
         .catch { error ->
             if (error is IOException) {
                 emit(emptyPreferences())
@@ -29,8 +29,15 @@ class ThemePreferenceStore(
                 throw error
             }
         }
+
+    val themeMode: Flow<ThemeMode> = preferences
         .map { preferences ->
             ThemeMode.fromPreference(preferences[ThemeModePreferenceKey])
+        }
+
+    val themeColor: Flow<ThemeColor> = preferences
+        .map { preferences ->
+            ThemeColor.fromPreference(preferences[ThemeColorPreferenceKey])
         }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -39,7 +46,14 @@ class ThemePreferenceStore(
         }
     }
 
+    suspend fun setThemeColor(color: ThemeColor) {
+        dataStore.edit { preferences ->
+            preferences[ThemeColorPreferenceKey] = color.preferenceValue
+        }
+    }
+
     companion object {
         val ThemeModePreferenceKey = stringPreferencesKey("theme_mode")
+        val ThemeColorPreferenceKey = stringPreferencesKey("theme_color")
     }
 }

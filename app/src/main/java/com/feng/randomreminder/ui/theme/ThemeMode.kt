@@ -16,5 +16,6 @@ enum class ThemeMode(
 
 data class ThemeState(
     val mode: ThemeMode,
+    val color: ThemeColor,
     val isDark: Boolean
 )

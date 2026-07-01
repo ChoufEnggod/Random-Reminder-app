@@ -416,15 +416,33 @@ fun AboutAppScreen(
 fun ChangelogScreen(
     modifier: Modifier = Modifier
 ) {
-    val entries = remember {
+    val sections = remember {
         listOf(
-            "完成固定时间提醒",
-            "完成随机提醒",
-            "完成历史记录",
-            "完成稍后提醒",
-            "完成开机恢复",
-            "完成首次权限引导",
-            "完成提醒强度设置"
+            "✨ UI Improvements" to listOf(
+                "Unified information hierarchy across Today / Plan / History / Settings",
+                "Improved card spacing and visual grouping",
+                "Consistent layout system across all pages"
+            ),
+            "🎨 Theme System" to listOf(
+                "Added Light / Dark / Follow System mode",
+                "Introduced full Material 3 color system (background, surface, variant)",
+                "Added ThemeColor support",
+                "Improved visual consistency across all screens"
+            ),
+            "🧱 Design System" to listOf(
+                "Unified Card, Badge, and spacing system",
+                "Improved visual hierarchy (title > time > metadata)",
+                "Reduced visual noise and improved readability"
+            ),
+            "🐛 Fixes" to listOf(
+                "Fixed layout overflow in settings appearance page",
+                "Fixed inconsistent theme application across screens",
+                "Fixed UI spacing and alignment issues"
+            ),
+            "⚠️ Notes" to listOf(
+                "No changes to reminder logic or notification system",
+                "No database schema changes"
+            )
         )
     }
 
@@ -447,15 +465,21 @@ fun ChangelogScreen(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.current.medium)
             ) {
                 Text(
-                    text = "V1.0-dev",
+                    text = "V1.2.0 - UI & Theme System Upgrade",
                     style = MaterialTheme.typography.titleLarge
                 )
-                entries.forEach { entry ->
+                sections.forEach { (title, entries) ->
                     Text(
-                        text = "• $entry",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium
                     )
+                    entries.forEach { entry ->
+                        Text(
+                            text = "• $entry",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
