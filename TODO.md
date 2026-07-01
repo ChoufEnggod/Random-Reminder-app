@@ -60,4 +60,4 @@
 - [ ] 最低 Android 版本。
 - [ ] 包名。
 - [ ] 是否上架 Google Play。
-- [ ] 开源协议使用 MIT、Apache-2.0 还是 GPL。
+- [x] 开源协议使用 MIT、Apache-2.0 还是 GPL。当前采用 MIT。

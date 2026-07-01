@@ -1,63 +1,84 @@
-# RandomReminder 开发文档
+# 提醒
 
-RandomReminder 是一个本地单机 Android 提醒 App，核心功能是让用户创建「定时提醒」或「随机提醒」。随机提醒采用每天自动重新生成计划的方式，但不会向用户暴露具体触发时间，只展示时间范围、次数和状态。
+提醒是一个本地优先的 Android 提醒应用，支持定时提醒、随机提醒、通知历史、主题外观设置和基础提醒可靠性引导。
 
-## 项目定位
+项目曾用英文名 `RandomReminder`。当前 App 显示名称为「提醒」，仓库和 Gradle 项目名仍保留 `RandomReminder`。
 
-- 面向个人和朋友使用。
-- 第一阶段不做登录、不做云同步、不做联网功能。
-- 体验稳定后可上传 GitHub。
-- 技术栈采用 Kotlin 原生 Android。
+## 功能
 
-## 推荐技术栈
+- 创建定时提醒。
+- 创建随机提醒，并按时间范围和次数生成当天计划。
+- 随机提醒不在界面暴露具体触发时间，只展示范围、次数和状态。
+- 支持提醒通知、完成、稍后提醒和通知历史。
+- 支持开机、应用更新、解锁后的提醒恢复检查。
+- 支持跟随系统、浅色、深色主题。
+- 数据仅保存在设备本地，不需要登录或联网。
 
-| 模块 | 技术 |
-|---|---|
-| 开发工具 | Android Studio |
-| 开发语言 | Kotlin |
-| UI | Jetpack Compose |
-| 架构 | MVVM |
-| 本地数据库 | Room |
-| 准点提醒 | AlarmManager |
-| 后台辅助任务 | WorkManager |
-| 通知 | NotificationManager / NotificationCompat |
-| 设置存储 | DataStore |
-| 最低支持 | 建议 Android 8.0+，可根据实际项目调整 |
+## 技术栈
 
-## 文档目录
+- Kotlin
+- Android Gradle Plugin 8.5.2
+- Jetpack Compose
+- Material 3
+- Room
+- DataStore
+- AlarmManager / NotificationManager
+- JUnit
 
-```text
-RandomReminder_DevDocs/
-├─ README.md
-├─ PRODUCT_REQUIREMENTS.md
-├─ FEATURE_LIST.md
-├─ UI_DESIGN.md
-├─ TECH_PLAN.md
-├─ DATA_MODEL.md
-├─ DEVELOPMENT_PLAN.md
-├─ ACCEPTANCE.md
-├─ TODO.md
-└─ REFERENCES.md
+## 环境要求
+
+- Android Studio Koala 或更新版本
+- JDK 17
+- Android SDK 35
+- 最低 Android 版本：Android 8.0，API 26
+
+## 本地开发
+
+克隆仓库后，使用 Android Studio 打开项目，等待 Gradle 同步完成。
+
+常用命令：
+
+```powershell
+.\gradlew.bat testDebugUnitTest
+.\gradlew.bat :app:compileDebugKotlin
+.\gradlew.bat assembleDebug
 ```
 
-## 第一版目标
+调试 APK 生成位置：
 
-v1.0 只做核心可用版本：
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
 
-1. 创建定时提醒。
-2. 创建随机提醒。
-3. 每天自动生成随机提醒计划。
-4. 随机提醒不显示具体触发时间。
-5. 支持最小间隔校验。
-6. 支持通知历史。
-7. 历史页采用类似微信会话列表的样式。
-8. 已执行显示绿色小方框和小勾。
-9. 未执行显示红色小方框和叉。
-10. 支持跟随系统 / 浅色 / 深色主题。
-11. 设置页提供外观入口和预设颜色样式。
+## 权限说明
 
-## 暂定项目名
+应用会根据系统版本和提醒功能需要请求以下权限：
 
-- 英文项目名：RandomReminder
-- 中文名：随机提醒
-- App 名称后续可再改。
+- 通知权限：用于显示提醒。
+- 精确闹钟权限：用于尽量准时触发提醒。
+- 开机完成广播：用于设备重启后恢复未来提醒。
+
+应用不包含账号系统、云同步或网络请求。
+
+## 文档
+
+- [产品需求](PRODUCT_REQUIREMENTS.md)
+- [功能列表](FEATURE_LIST.md)
+- [技术方案](TECH_PLAN.md)
+- [数据模型](DATA_MODEL.md)
+- [UI 设计](UI_DESIGN.md)
+- [验收清单](ACCEPTANCE.md)
+- [开发日志](DEVELOPMENT_LOG.md)
+- [待办事项](TODO.md)
+
+## 隐私
+
+隐私说明见 [PRIVACY.md](PRIVACY.md)。
+
+## 参与贡献
+
+贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 开源协议
+
+本项目使用 [MIT License](LICENSE)。
